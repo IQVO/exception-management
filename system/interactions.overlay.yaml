@@ -1,0 +1,475 @@
+# Interactions of exception-management (STANDARD.md Part B): every call this
+# context MAKES (technology + operation + business) and every event it
+# consumes (subscriptions).
+#
+# Outbound rest / mcp / a2a interactions: NONE. CLAUDE.md hard rule 6 and ADR
+# 0003: cases keep a frozen copy of the source payload; nothing calls a sibling
+# over REST or MCP and there is no HTTP client to another service. The MCP server
+# and the A2A agent are read-only (hard rule 11, ADR 0009). The only invocation
+# technology this context uses is event.publish, through the transactional
+# outbox (ADR 0005) drained by the relay in cmd/api; each fact goes to the
+# integration topic and to its analytics twin.
+# The analytics topic is also read by this context's own cmd/exceptions-projector
+# (self-consumed stream, ADR 0013): not declared as a subscription.
+apiVersion: warehouse/interactions/v1
+application: ../application.yaml
+
+interactions:
+
+  # --- OpenOrTouchException raises ExceptionOpened
+  - id: open-or-touch-exception-publish-exception-opened
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionEvents
+      effect: write
+      event: { channel: warehouse.exception-management.events, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionOpened }
+    business:
+      capability: exception.case-intake
+      process: problem-solve-intake
+      useCase: OpenOrTouchException
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed, actor: system }
+        - { kind: event, ref: com.warehouse.wes.fulfillment-execution.package.PackageDiverted, actor: system }
+        - { kind: event, ref: com.warehouse.wes.fulfillment-execution.package.WeightDiscrepancyDetected, actor: system }
+        - { kind: event, ref: com.warehouse.wes.work-planning.workpool.BacklogThresholdBreached, actor: system }
+        - { kind: event, ref: com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk, actor: system }
+        - { kind: event, ref: com.warehouse.wes.network-fulfillment.networkorder.OrphanedHoldCancelled, actor: system }
+        - { kind: event, ref: com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived, actor: system }
+        - { kind: event, ref: com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised, actor: system }
+        - { kind: event, ref: com.warehouse.wms.yard-management.yardvisit.VisitRejected, actor: system }
+        - { kind: event, ref: com.warehouse.wms.yard-management.trailer.SealExceptionRaised, actor: system }
+        - { kind: event, ref: com.warehouse.wms.yard-management.trailer.TrailerDwellExceeded, actor: system }
+        - { kind: event, ref: com.warehouse.wms.yard-management.yardcheck.YardCheckClosed, actor: system }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow, actor: system }
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected, actor: system }
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.ItemUnlocated, actor: system }
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockHeld, actor: system }
+        - { kind: event, ref: com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad, actor: system }
+      purpose: Announce a case opened by a source fact, with its policy severity, queue, SLA due time and the frozen source payload.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: open-or-touch-exception-publish-exception-opened-analytics
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionAnalytics
+      effect: write
+      event: { channel: warehouse.exception-management.analytics, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionOpened }
+    business:
+      capability: exception.case-intake
+      process: problem-solve-intake
+      useCase: OpenOrTouchException
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed, actor: system }
+        - { kind: event, ref: com.warehouse.wes.fulfillment-execution.package.PackageDiverted, actor: system }
+        - { kind: event, ref: com.warehouse.wes.fulfillment-execution.package.WeightDiscrepancyDetected, actor: system }
+        - { kind: event, ref: com.warehouse.wes.work-planning.workpool.BacklogThresholdBreached, actor: system }
+        - { kind: event, ref: com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk, actor: system }
+        - { kind: event, ref: com.warehouse.wes.network-fulfillment.networkorder.OrphanedHoldCancelled, actor: system }
+        - { kind: event, ref: com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived, actor: system }
+        - { kind: event, ref: com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised, actor: system }
+        - { kind: event, ref: com.warehouse.wms.yard-management.yardvisit.VisitRejected, actor: system }
+        - { kind: event, ref: com.warehouse.wms.yard-management.trailer.SealExceptionRaised, actor: system }
+        - { kind: event, ref: com.warehouse.wms.yard-management.trailer.TrailerDwellExceeded, actor: system }
+        - { kind: event, ref: com.warehouse.wms.yard-management.yardcheck.YardCheckClosed, actor: system }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow, actor: system }
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected, actor: system }
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.ItemUnlocated, actor: system }
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockHeld, actor: system }
+        - { kind: event, ref: com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad, actor: system }
+      purpose: Analytics copy of ExceptionOpened for the exceptions projector and the reports (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- TriageException raises ExceptionTriaged
+  - id: triage-exception-publish-exception-triaged
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionEvents
+      effect: write
+      event: { channel: warehouse.exception-management.events, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionTriaged }
+    business:
+      capability: exception.case-triage
+      process: case-triage
+      useCase: TriageException
+      triggers:
+        - { kind: api, via: rest, ref: triageException, actor: human:operator }
+      purpose: Announce the severity and queue an operator set on a case.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: triage-exception-publish-exception-triaged-analytics
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionAnalytics
+      effect: write
+      event: { channel: warehouse.exception-management.analytics, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionTriaged }
+    business:
+      capability: exception.case-triage
+      process: case-triage
+      useCase: TriageException
+      triggers:
+        - { kind: api, via: rest, ref: triageException, actor: human:operator }
+      purpose: Analytics copy of ExceptionTriaged for the exceptions projector and the reports (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- AssignException raises ExceptionAssigned
+  - id: assign-exception-publish-exception-assigned
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionEvents
+      effect: write
+      event: { channel: warehouse.exception-management.events, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionAssigned }
+    business:
+      capability: exception.case-assignment
+      process: case-assignment
+      useCase: AssignException
+      triggers:
+        - { kind: api, via: rest, ref: assignException, actor: human:operator }
+      purpose: Announce the operator who now owns a case.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: assign-exception-publish-exception-assigned-analytics
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionAnalytics
+      effect: write
+      event: { channel: warehouse.exception-management.analytics, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionAssigned }
+    business:
+      capability: exception.case-assignment
+      process: case-assignment
+      useCase: AssignException
+      triggers:
+        - { kind: api, via: rest, ref: assignException, actor: human:operator }
+      purpose: Analytics copy of ExceptionAssigned for the exceptions projector and the reports (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ResolveException raises ExceptionResolved
+  - id: resolve-exception-publish-exception-resolved
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionEvents
+      effect: write
+      event: { channel: warehouse.exception-management.events, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionResolved }
+    business:
+      capability: exception.case-resolution
+      process: case-resolution
+      useCase: ResolveException
+      triggers:
+        - { kind: api, via: rest, ref: resolveException, actor: human:operator }
+      purpose: Announce the terminal resolution of a case with its resolution code and root cause.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: resolve-exception-publish-exception-resolved-analytics
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionAnalytics
+      effect: write
+      event: { channel: warehouse.exception-management.analytics, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionResolved }
+    business:
+      capability: exception.case-resolution
+      process: case-resolution
+      useCase: ResolveException
+      triggers:
+        - { kind: api, via: rest, ref: resolveException, actor: human:operator }
+      purpose: Analytics copy of ExceptionResolved for the exceptions projector and the reports (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- SweepSLABreaches raises ExceptionEscalated
+  - id: sweep-sla-breaches-publish-exception-escalated
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionEvents
+      effect: write
+      event: { channel: warehouse.exception-management.events, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionEscalated }
+    business:
+      capability: exception.sla-escalation
+      process: sla-monitoring
+      useCase: SweepSLABreaches
+      triggers:
+        - { kind: schedule, ref: SweepSLABreaches, actor: system }
+      purpose: Announce that an open case breached its SLA clock and was flagged ESCALATED (once per case).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: sweep-sla-breaches-publish-exception-escalated-analytics
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionAnalytics
+      effect: write
+      event: { channel: warehouse.exception-management.analytics, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionEscalated }
+    business:
+      capability: exception.sla-escalation
+      process: sla-monitoring
+      useCase: SweepSLABreaches
+      triggers:
+        - { kind: schedule, ref: SweepSLABreaches, actor: system }
+      purpose: Analytics copy of ExceptionEscalated for the exceptions projector and the reports (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- AutoResolveOnCorrelation raises ExceptionAutoResolved
+  - id: auto-resolve-on-correlation-publish-exception-auto-resolved
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionEvents
+      effect: write
+      event: { channel: warehouse.exception-management.events, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionAutoResolved }
+    business:
+      capability: exception.auto-resolution
+      process: auto-resolve-on-correlation
+      useCase: AutoResolveOnCorrelation
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.order-management.order.OrderRepromised, actor: system }
+      purpose: Announce that a policy auto-resolve rule closed a case on a correlated fact.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: auto-resolve-on-correlation-publish-exception-auto-resolved-analytics
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionAnalytics
+      effect: write
+      event: { channel: warehouse.exception-management.analytics, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionAutoResolved }
+    business:
+      capability: exception.auto-resolution
+      process: auto-resolve-on-correlation
+      useCase: AutoResolveOnCorrelation
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.order-management.order.OrderRepromised, actor: system }
+      purpose: Analytics copy of ExceptionAutoResolved for the exceptions projector and the reports (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- AutoResolveHeldStock raises ExceptionAutoResolved
+  - id: auto-resolve-held-stock-publish-exception-auto-resolved
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionEvents
+      effect: write
+      event: { channel: warehouse.exception-management.events, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionAutoResolved }
+    business:
+      capability: exception.auto-resolution
+      process: held-stock-settlement
+      useCase: AutoResolveHeldStock
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockReleased, actor: system }
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockDispositioned, actor: system }
+      purpose: Announce that the end of a hold (release, return to vendor or scrap disposition) closed the held-unit case.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: auto-resolve-held-stock-publish-exception-auto-resolved-analytics
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionAnalytics
+      effect: write
+      event: { channel: warehouse.exception-management.analytics, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionAutoResolved }
+    business:
+      capability: exception.auto-resolution
+      process: held-stock-settlement
+      useCase: AutoResolveHeldStock
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockReleased, actor: system }
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockDispositioned, actor: system }
+      purpose: Analytics copy of ExceptionAutoResolved for the exceptions projector and the reports (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- DeclareExceptionPolicy raises ExceptionPolicyDeclared
+  - id: declare-exception-policy-publish-exception-policy-declared
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionEvents
+      effect: write
+      event: { channel: warehouse.exception-management.events, type: com.warehouse.wes.exception-management.exceptionpolicy.ExceptionPolicyDeclared }
+    business:
+      capability: exception.policy
+      process: policy-declaration
+      useCase: DeclareExceptionPolicy
+      triggers:
+        - { kind: api, via: rest, ref: declareExceptionPolicy, actor: human:operator }
+      purpose: Announce a new append-only version of the policy (severity, queue, SLA minutes, auto-resolve rule) of a source type.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: declare-exception-policy-publish-exception-policy-declared-analytics
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionAnalytics
+      effect: write
+      event: { channel: warehouse.exception-management.analytics, type: com.warehouse.wes.exception-management.exceptionpolicy.ExceptionPolicyDeclared }
+    business:
+      capability: exception.policy
+      process: policy-declaration
+      useCase: DeclareExceptionPolicy
+      triggers:
+        - { kind: api, via: rest, ref: declareExceptionPolicy, actor: human:operator }
+      purpose: Analytics copy of ExceptionPolicyDeclared for the exceptions projector and the reports (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+subscriptions:
+  - id: consume-fulfillment-execution-task-and-package
+    operation:
+      asset: fulfillment-execution/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/fulfillment-execution.asyncapi.yaml
+      id: consumeFulfillmentIntegrationEvents
+      consumerOperation: consumeFulfillmentEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.fulfillment.events
+        types:
+          - com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed
+          - com.warehouse.wes.fulfillment-execution.package.PackageDiverted
+          - com.warehouse.wes.fulfillment-execution.package.WeightDiscrepancyDetected
+    business:
+      capability: exception.case-intake
+      process: problem-solve-intake
+      useCases: [ConsumeFact, OpenOrTouchException]
+      purpose: Open a case, or touch the open one, for a missed CPT, a diverted package or a weight discrepancy; the source payload is frozen on the case.
+  - id: consume-wes-work-planning-backlog
+    operation:
+      asset: wes-work-planning/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/wes-work-planning.asyncapi.yaml
+      id: consumeWorkPlanningEvents
+      consumerOperation: consumeWorkPlanningEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.work-planning.events
+        types:
+          - com.warehouse.wes.work-planning.workpool.BacklogThresholdBreached
+    business:
+      capability: exception.case-intake
+      process: problem-solve-intake
+      useCases: [ConsumeFact, OpenOrTouchException]
+      purpose: Open one case per process path whose backlog crossed its alarm threshold; every re-fired alarm touches the open case.
+  - id: consume-network-fulfillment-order
+    operation:
+      asset: network-fulfillment/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/network-fulfillment.asyncapi.yaml
+      id: consumeNetworkFulfillmentEvents
+      consumerOperation: consumeNetworkFulfillmentEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.network-fulfillment.events
+        types:
+          - com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk
+          - com.warehouse.wes.network-fulfillment.networkorder.OrphanedHoldCancelled
+    business:
+      capability: exception.case-intake
+      process: problem-solve-intake
+      useCases: [ConsumeFact, OpenOrTouchException]
+      purpose: Open a case, or touch the open one, for a network order whose acknowledgement deadline is at risk or whose orphaned hold was cancelled.
+  - id: consume-order-management-repromise
+    operation:
+      asset: order-management/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/order-management.asyncapi.yaml
+      id: consumeOrderManagementEvents
+      consumerOperation: consumeOrderCorrelationEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.order-management.events
+        types:
+          - com.warehouse.wes.order-management.order.OrderRepromised
+    business:
+      capability: exception.auto-resolution
+      process: auto-resolve-on-correlation
+      useCases: [ConsumeCorrelation, AutoResolveOnCorrelation]
+      purpose: Use the re-promised order as the correlated fact that auto-resolves the open case whose policy rule matches (never opens a case).
+  - id: consume-returns-processing-unexpected-return
+    operation:
+      asset: returns-processing/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/returns-processing.asyncapi.yaml
+      id: receiveReturnsProcessingEvents
+      consumerOperation: consumeReturnsEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.returns-processing.events
+        types:
+          - com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived
+    business:
+      capability: exception.case-intake
+      process: problem-solve-intake
+      useCases: [ConsumeFact, OpenOrTouchException]
+      purpose: Open one case per return receipt that arrived with no authorization; further lines of the receipt touch the open case.
+  - id: consume-inbound-receiving-carton-discrepancy
+    operation:
+      asset: inbound-receiving/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/inbound-receiving.asyncapi.yaml
+      id: receiveInboundReceivingEvents
+      consumerOperation: consumeInboundReceivingEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.inbound-receiving.events
+        types:
+          - com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised
+    business:
+      capability: exception.case-intake
+      process: carton-discrepancy-routing
+      useCases: [OpenCartonDiscrepancy, ConsumeFact, OpenOrTouchException]
+      purpose: Open one case per receipt, carton and discrepancy kind, routed by kind to the problem-solve or the receiving-lead policy (ADR 0006).
+  - id: consume-yard-management-exception
+    operation:
+      asset: yard-management/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/yard-management.asyncapi.yaml
+      id: publishYardManagementEvents
+      consumerOperation: consumeYardManagementEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.yard-management.events
+        types:
+          - com.warehouse.wms.yard-management.yardvisit.VisitRejected
+          - com.warehouse.wms.yard-management.trailer.SealExceptionRaised
+          - com.warehouse.wms.yard-management.trailer.TrailerDwellExceeded
+          - com.warehouse.wms.yard-management.yardcheck.YardCheckClosed
+    business:
+      capability: exception.case-intake
+      process: yard-exception-intake
+      useCases: [ConsumeFact, OpenYardCheckDiscrepancies, OpenOrTouchException]
+      purpose: Open a case per rejected visit, seal exception, trailer dwell breach and per discrepancy of a closed yard check (ADR 0010).
+  - id: consume-dock-scheduling-no-show
+    operation:
+      asset: dock-scheduling/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/dock-scheduling.asyncapi.yaml
+      id: receiveDockSchedulingEvents
+      consumerOperation: consumeDockSchedulingEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.dock-scheduling.events
+        types:
+          - com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow
+    business:
+      capability: exception.case-intake
+      process: yard-exception-intake
+      useCases: [ConsumeFact, OpenOrTouchException]
+      purpose: Open one dock-planner case per appointment that did not show (ADR 0010).
+  - id: consume-inventory-storage-exception
+    operation:
+      asset: inventory-storage/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/inventory-storage.asyncapi.yaml
+      id: consumeInventoryStorageEvents
+      consumerOperation: consumeInventoryEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.inventory.events
+        types:
+          - com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected
+          - com.warehouse.wms.inventory-storage.stock.ItemUnlocated
+          - com.warehouse.wms.inventory-storage.stock.StockHeld
+          - com.warehouse.wms.inventory-storage.stock.StockReleased
+          - com.warehouse.wms.inventory-storage.stock.StockDispositioned
+    business:
+      capability: exception.case-intake
+      process: inventory-exception-intake
+      useCases: [ConsumeFact, OpenOrTouchException, AutoResolveHeldStock]
+      purpose: Open cases for count discrepancies, unlocated stock and held units, and auto-resolve (or touch on REWORK) the held-unit case when the hold ends (ADR 0012).
+  - id: consume-outbound-shipping-missed-load
+    operation:
+      asset: outbound-shipping/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/outbound-shipping.asyncapi.yaml
+      id: receiveOutboundShippingEvents
+      consumerOperation: consumeOutboundShippingEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.outbound-shipping.events
+        types:
+          - com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad
+    business:
+      capability: exception.case-intake
+      process: problem-solve-intake
+      useCases: [ConsumeFact, OpenOrTouchException]
+      purpose: Open one problem-solve case per package that missed its load (ADR 0011).
