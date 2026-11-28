@@ -1,0 +1,20 @@
+{
+  "name": "com.warehouse.wes/exception-management",
+  "version": "0.1.4",
+  "title": "Exception Management MCP",
+  "description": "The Problem Solve lifecycle: every case is opened by a fact another context published (CPT misses, diverted packages, weight discrepancies, backlog alarms, network-order risks, unexpected returns, count discrepancies); this service owns the triage, assignment, SLA and resolution of that case, never the producer's own state.",
+  "websiteUrl": "https://iqvo.github.io/exception-management/",
+  "repository": {
+    "url": "https://github.com/IQVO/exception-management",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:8010/api/mcp/exception-management",
+      "protocolVersions": [
+        "2026-07-28"
+      ]
+    }
+  ]
+}
