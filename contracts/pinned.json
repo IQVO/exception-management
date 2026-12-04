@@ -26,6 +26,12 @@
       "ref": "develop"
     },
     {
+      "local": "internal/adapters/inbound/kafka/testdata/material-flow-control.asyncapi.yaml",
+      "repo": "IQVO/material-flow-control",
+      "path": "apis/asyncapi.yaml",
+      "ref": "develop"
+    },
+    {
       "local": "internal/adapters/inbound/kafka/testdata/network-fulfillment.asyncapi.yaml",
       "repo": "IQVO/network-fulfillment",
       "path": "apis/asyncapi.yaml",

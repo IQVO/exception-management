@@ -76,7 +76,7 @@ func buildConsumers(cfg bootConfig, pool *pgxpool.Pool, uow ports.UnitOfWork, cl
 		UnitOfWork: uow,
 	}
 	g := cfg.consumerGroups
-	return []*kafkain.Consumer{
+	consumers := []*kafkain.Consumer{
 		kafkain.NewFulfillmentExceptionsConsumer(cfg.brokers, g["FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP"], consume, logger),
 		kafkain.NewWorkPlanningExceptionsConsumer(cfg.brokers, g["WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP"], consume, logger),
 		kafkain.NewNetworkFulfillmentExceptionsConsumer(cfg.brokers, g["NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP"], consume, logger),
@@ -89,6 +89,21 @@ func buildConsumers(cfg bootConfig, pool *pgxpool.Pool, uow ports.UnitOfWork, cl
 		kafkain.NewOutboundShippingExceptionsConsumer(cfg.brokers, g["OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP"], consume, logger),
 		kafkain.NewOrderCorrelationConsumer(cfg.brokers, g["ORDER_CORRELATION_CONSUMER_GROUP"], correlate, logger),
 	}
+	if cfg.mfcExceptions {
+		// ADR 0016: opt-in, one more goroutine in this pod, no new pod.
+		consumers = append(consumers,
+			kafkain.NewMaterialFlowControlExceptionsConsumer(cfg.brokers, cfg.mfcGroup, consume, logger, newCaseMetrics(logger)))
+	}
+	return consumers
+}
+
+// wcsConsumerCount is how many material-flow-control consumers the boot
+// configuration asks for: 0 while the mode is off (today's behaviour), else 1.
+func wcsConsumerCount(cfg bootConfig) int {
+	if cfg.mfcExceptions {
+		return 1
+	}
+	return 0
 }
 
 // startInbound boots the eleven consumers and the SLA sweep ticker. A

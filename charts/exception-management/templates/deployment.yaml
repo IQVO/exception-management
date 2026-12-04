@@ -110,6 +110,14 @@ spec:
               value: {{ .Values.config.dockSchedulingExceptionsConsumerGroup | quote }}
             - name: OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP
               value: {{ .Values.config.outboundShippingExceptionsConsumerGroup | quote }}
+            # ADR 0016: opt-in twelfth consumer. Off (the default) starts nothing
+            # and needs no group; on requires config.materialFlowControlExceptionsConsumerGroup.
+            - name: MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE
+              value: {{ .Values.config.materialFlowControlExceptionsMode | default "off" | quote }}
+            {{- if eq (.Values.config.materialFlowControlExceptionsMode | default "off") "on" }}
+            - name: MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP
+              value: {{ required "exception-management requires config.materialFlowControlExceptionsConsumerGroup when config.materialFlowControlExceptionsMode is on (MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP)" .Values.config.materialFlowControlExceptionsConsumerGroup | quote }}
+            {{- end }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

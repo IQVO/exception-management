@@ -9,7 +9,7 @@ paths:
 
 This service PUBLISHES on `warehouse.exception-management.events` (integration)
 and `warehouse.exception-management.analytics` (its own projector only), and
-CONSUMES the exception-class facts of ten sibling contexts into local, frozen
+CONSUMES the exception-class facts of eleven sibling contexts (the eleventh, material-flow-control, opt-in, ADR 0016) into local, frozen
 copies on the case. It never calls a sibling over REST or MCP. Type prefix
 `com.warehouse.wes.exception-management.`, source `/warehouse/exception-management`.
 
@@ -96,6 +96,8 @@ standard page). Record this repo's own envelope decisions as ADRs under
 | `com.warehouse.wms.yard-management.yardcheck.YardCheckClosed` | `warehouse.yard-management.events` | yard-management | pinned consumer-first (ADR 0010); one case per discrepancy |
 | `com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow` | `warehouse.dock-scheduling.events` | dock-scheduling | pinned consumer-first (ADR 0010) |
 | `com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad` | `warehouse.outbound-shipping.events` | outbound-shipping | yes (ADR 0011) |
+| `com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification` | `warehouse.material-flow-control.events` | material-flow-control | pinned; opt-in `MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE` (ADR 0016); one case per held container |
+| `com.warehouse.wes.material-flow-control.transportorder.TransportFailed` | `warehouse.material-flow-control.events` | material-flow-control | pinned; opt-in (ADR 0016); a case only for `SUBSYSTEM_FAULT`/`TIMEOUT`, one per transport order |
 | `com.warehouse.wms.inventory-storage.stock.StockHeld` | `warehouse.inventory.events` | inventory-storage | yes (ADR 0012) |
 | `com.warehouse.wms.inventory-storage.stock.StockReleased` | `warehouse.inventory.events` | inventory-storage | yes (ADR 0012) |
 | `com.warehouse.wms.inventory-storage.stock.StockDispositioned` | `warehouse.inventory.events` | inventory-storage | yes (ADR 0012) |

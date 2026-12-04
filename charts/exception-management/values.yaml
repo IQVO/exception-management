@@ -129,6 +129,11 @@ config:
   yardManagementExceptionsConsumerGroup: "exception-management-yard-management"   # YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP (warehouse.yard-management.events)
   dockSchedulingExceptionsConsumerGroup: "exception-management-dock-scheduling"   # DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP (warehouse.dock-scheduling.events)
   outboundShippingExceptionsConsumerGroup: "exception-management-outbound-shipping"  # OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP (warehouse.outbound-shipping.events)
+  # ADR 0016, opt-in: "off" (default) starts no material-flow-control consumer and
+  # needs no group; "on" starts it under the group below (MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE
+  # / MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP, warehouse.material-flow-control.events).
+  materialFlowControlExceptionsMode: "off"
+  materialFlowControlExceptionsConsumerGroup: "exception-management-material-flow-control"
 
 # MANDATORY: the chart refuses to render unless database.url or
 # database.existingSecret is set (templates/_helpers.tpl:

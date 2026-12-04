@@ -23,6 +23,7 @@ flowchart LR
     YM["yard-management\nVisitRejected · SealExceptionRaised ·\nTrailerDwellExceeded · YardCheckClosed"]
     DS["dock-scheduling\nDockAppointmentNoShow"]
     OS["outbound-shipping\nPackageMissedLoad"]
+    MFC["material-flow-control (opt-in, ADR 0016)\nContainerSentToClarification ·\nTransportFailed (SUBSYSTEM_FAULT, TIMEOUT)"]
   end
   OM["order-management\nOrderRepromised (correlation only)"]
   EM["exception-management"]
@@ -38,6 +39,7 @@ flowchart LR
   YM --> EM
   DS --> EM
   OS --> EM
+  MFC --> EM
   OM -.->|auto-resolve window| EM
   EM -->|"warehouse.exception-management.events"| CONS["future consumers (none evidenced)"]
   EM -->|"warehouse.exception-management.analytics"| PRJ["cmd/exceptions-projector\n(analytical DB writer)"]
