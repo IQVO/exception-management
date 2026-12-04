@@ -110,6 +110,12 @@ spec:
               value: {{ .Values.config.dockSchedulingExceptionsConsumerGroup | quote }}
             - name: OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP
               value: {{ .Values.config.outboundShippingExceptionsConsumerGroup | quote }}
+            # ADR 0016: the group of the opt-in material-flow-control consumer. Unlike
+            # the eleven above it is NOT required: it is read only when
+            # MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE=on, which this chart does not render
+            # (the render test forbids *_MODE variables; see the ADR).
+            - name: MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP
+              value: {{ .Values.config.materialFlowControlExceptionsConsumerGroup | quote }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

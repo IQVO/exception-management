@@ -44,6 +44,8 @@ topic from the start.
 | `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP` | `warehouse.yard-management.events` (ADR 0010) |
 | `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP` | `warehouse.dock-scheduling.events` (ADR 0010) |
 | `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP` | `warehouse.outbound-shipping.events` (ADR 0011) |
+| `MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE` | `off` (default) or `on`. `on` starts the twelfth consumer of `warehouse.material-flow-control.events` (ADR 0016); any other value stops the boot |
+| `MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP` | **required only when the mode is `on`**; ignored while it is off, so an existing deployment boots unchanged |
 
 ## `cmd/mcp`
 

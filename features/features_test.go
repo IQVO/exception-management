@@ -201,6 +201,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerCartonSteps(sc, w)
 	registerYardSteps(sc, w)
 	registerHeldStockSteps(sc, w)
+	registerWCSSteps(sc, w)
 	registerWave2Steps(sc, w)
 	registerRuleSteps(sc, w)
 }

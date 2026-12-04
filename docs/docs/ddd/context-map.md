@@ -63,6 +63,7 @@ live REST or MCP call to a sibling at request time, ever.
 | yard-management | `warehouse.yard-management.events` | `yardvisit.VisitRejected`, `trailer.SealExceptionRaised`, `trailer.TrailerDwellExceeded`, `yardcheck.YardCheckClosed` | `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP` | Pinned consumer-first from the producer's contract (ADR 0010); one case per discrepancy of a yard check |
 | dock-scheduling | `warehouse.dock-scheduling.events` | `dockappointment.DockAppointmentNoShow` | `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP` | Pinned consumer-first from the producer's contract (ADR 0010) |
 | outbound-shipping | `warehouse.outbound-shipping.events` | `shippingpackage.PackageMissedLoad` | `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP` | Live: one problem-solve case per missed package (ADR 0011) |
+| material-flow-control | `warehouse.material-flow-control.events` | `containertrack.ContainerSentToClarification`, `transportorder.TransportFailed` | `MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP` | Opt-in (`MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE`, default off): one HIGH case per held container, one MEDIUM case per failed transport order for `SUBSYSTEM_FAULT`/`TIMEOUT` (ADR 0016) |
 
 ADR 0003/0004 still describe the inventory and package types as "pending
 the producer's promotion PR"; those promotions have since merged — the ADR

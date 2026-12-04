@@ -34,6 +34,8 @@
 //	OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP
 //	                          REQUIRED. Each consumer's group id
 //	                          (.claude/rules/integration-events.md)
+//	MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE  off (default) | on: the opt-in twelfth consumer (ADR 0016);
+//	                          with on, MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP is REQUIRED too
 //	HTTP_ADDR                 listen address (default :8080)
 //	OUTBOX_RELAY_INTERVAL     relay poll interval (Go duration or seconds, default 1s)
 //	OUTBOX_MAX_ATTEMPTS       failures before the relay excludes a row (default 20, 0 = unlimited)

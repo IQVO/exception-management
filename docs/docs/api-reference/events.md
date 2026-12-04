@@ -79,6 +79,8 @@ the FULL type; every other type on those topics is ignored (commit past).
 | `com.warehouse.wms.yard-management.yardcheck.YardCheckClosed` | `warehouse.yard-management.events` | `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP` |
 | `com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow` | `warehouse.dock-scheduling.events` | `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP` |
 | `com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad` | `warehouse.outbound-shipping.events` | `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP` |
+| `com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification` | `warehouse.material-flow-control.events` | `MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP` ([ADR 0016](/docs/adr/0016-wcs-facts-open-cases): opt-in `MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE`; one case per held container) |
+| `com.warehouse.wes.material-flow-control.transportorder.TransportFailed` | `warehouse.material-flow-control.events` | `MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP` (ADR 0016; a case only for `SUBSYSTEM_FAULT` and `TIMEOUT`, one per transport order) |
 | `com.warehouse.wes.order-management.order.OrderRepromised` | `warehouse.order-management.events` | `ORDER_CORRELATION_CONSUMER_GROUP` — **correlation only, never a case source** |
 
 **Roadmap, not consumed:** workforce-management `PathUnderstaffed` and

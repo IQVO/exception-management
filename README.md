@@ -187,6 +187,7 @@ per ADR 0003):
 | `warehouse.yard-management.events` | `VisitRejected`, `SealExceptionRaised`, `TrailerDwellExceeded`, `YardCheckClosed` (one case per discrepancy, ADR 0010) | `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP` |
 | `warehouse.dock-scheduling.events` | `DockAppointmentNoShow` (ADR 0010) | `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP` |
 | `warehouse.outbound-shipping.events` | `PackageMissedLoad` (ADR 0011) | `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP` |
+| `warehouse.material-flow-control.events` | `ContainerSentToClarification` (one case per held container), `TransportFailed` (`SUBSYSTEM_FAULT`, `TIMEOUT` only) (ADR 0016; opt-in, `MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE=on`, default off) | `MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP` (required only when the mode is on) |
 
 The projector consumes `warehouse.exception-management.analytics` under
 `ANALYTICS_CONSUMER_GROUP` and dead-letters poison rows to
