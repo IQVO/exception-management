@@ -82,7 +82,7 @@ location codes carry the site prefix).
   That change makes the pin stale by exactly those two lines; a refresh PR
   follows.
 - An existing deployment is untouched until an operator sets the mode and
-  the group. The Helm chart does NOT render the switch yet: its render test
+  the group. The Helm chart renders the group (not required) but NOT the switch: its render test
   (`charts/exception-management/tests/render_test.sh`) forbids every `*_MODE`
   variable ("this service has no modes"), so turning the mode on needs that
   gate amended in a separate, owner-approved chart change (warehouse-infra
