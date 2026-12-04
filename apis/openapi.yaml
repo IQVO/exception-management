@@ -133,6 +133,7 @@ paths:
           $ref: "#/components/responses/InternalError"
     post:
       operationId: rejectCreateException
+      x-no-event-reason: "Always answers 405: cases open only from consumed facts (ADR 0001), never over REST."
       summary: Cases are never created over REST (always 405)
       description: |
         There is deliberately **no `POST /exceptions`**: every case opens
