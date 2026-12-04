@@ -1,6 +1,6 @@
 # ADR 0016: WCS facts open cases — held containers and failed transport orders from material-flow-control
 
-- Status: Proposed (2026-12-04)
+- Status: Accepted (2026-12-04)
 
 ## Context
 
