@@ -86,12 +86,17 @@ func TestRouter_RecordsTheRequestDurationByRoutePattern(t *testing.T) {
 
 func TestReportsRouter_RecordsTheRequestDuration(t *testing.T) {
 	collect := durationPoints(t)
-	router := NewReportsRouter(&ReportsServer{})
+	router := NewReportsRouter(reportsServer())
 
+	mustCall(t, router, http.MethodGet, "/reports/root-cause-frequency", "", http.StatusOK, nil)
 	mustCall(t, router, http.MethodGet, "/healthz", "", http.StatusOK, nil)
 
-	if got := collect(); got["/healthz"] != 1 {
-		t.Fatalf("durations by route = %v, want one sample for /healthz on the reports router", got)
+	got := collect()
+	if got["/reports/root-cause-frequency"] != 1 {
+		t.Fatalf("durations by route = %v, want one sample for /reports/root-cause-frequency on the reports router", got)
+	}
+	if got["/healthz"] != 0 {
+		t.Errorf("/healthz recorded %d duration samples, want none: probes must stay out of the histogram", got["/healthz"])
 	}
 }
 
@@ -146,6 +151,16 @@ func TestRouter_NamesTheServerSpanAfterTheRoutePattern(t *testing.T) {
 
 // The request line must be written under the request span: otelchi has to
 // run BEFORE RequestLogger and the logger must use the *Context variants.
+func TestRouterDoesNotTraceProbes(t *testing.T) {
+	router, recorder, _ := tracedRouter(t)
+
+	mustCall(t, router, http.MethodGet, "/healthz", "", http.StatusOK, nil)
+
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Errorf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
+	}
+}
+
 func TestRouter_RequestLogsAreWrittenUnderTheRequestSpan(t *testing.T) {
 	router, recorder, logHandler := tracedRouter(t)
 

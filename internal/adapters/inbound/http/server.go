@@ -21,6 +21,11 @@ const DefaultServiceName = "exception-management"
 // (cmd/exceptions-reports).
 const DefaultReportsServiceName = "exception-management-reports"
 
+// healthzPath is the kubelet's liveness probe: it fires every few seconds per
+// pod, so both routers exclude it from otelchi spans and the request-duration
+// histogram (readiness, /readyz, stays instrumented).
+const healthzPath = "/healthz"
+
 // serviceNameOr is name, or fallback when name is empty.
 func serviceNameOr(name, fallback string) string {
 	if name != "" {
@@ -93,8 +98,23 @@ func NewRouter(s *Server) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
-	r.Use(otelchi.Middleware(serviceNameOr(s.ServiceName, DefaultServiceName), otelchi.WithChiRoutes(r)))
-	r.Use(otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceNameOr(s.ServiceName, DefaultServiceName))))
+	name := serviceNameOr(s.ServiceName, DefaultServiceName)
+	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
+	// traces free of health-check noise.
+	r.Use(otelchi.Middleware(name, otelchi.WithChiRoutes(r),
+		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != healthzPath })))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(name))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == healthzPath {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
 	r.Use(requestlog.RequestLogger(s.Logger))
 	r.Use(recoverPanic)
 	r.Use(rejectNUL)
