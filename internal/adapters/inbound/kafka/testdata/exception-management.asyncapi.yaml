@@ -323,6 +323,28 @@ channels:
       message:
         $ref: "#/components/messages/DockAppointmentNoShow"
 
+  warehouse.material-flow-control.events:
+    description: |
+      material-flow-control's integration topic (ADR 0016). This service consumes
+      ONLY `ContainerSentToClarification` and `TransportFailed`, under a stable
+      consumer group, and only while `MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE` is on
+      (the mode is off by default and the policy migration is inert while it is).
+      Every other type on the topic is skipped, never dead-lettered.
+    publish:
+      operationId: consumeMaterialFlowControlEvents
+      summary: Consume held containers and failed transports as wcs-operations cases.
+      description: |
+        `ContainerSentToClarification` opens one case per held container (subject
+        `container_id`); a repeat is a touch. `TransportFailed` opens one case per
+        transport order for the reasons ADR 0016 lists. The CloudEvents `id` claim
+        and the effect commit in one transaction.
+      tags:
+        - name: consumed
+      message:
+        oneOf:
+          - $ref: "#/components/messages/ContainerSentToClarification"
+          - $ref: "#/components/messages/TransportFailed"
+
   warehouse.inventory.events:
     description: |
       inventory-storage's integration topic. This service reads it under TWO
@@ -1148,6 +1170,81 @@ components:
               window_end: "2026-11-05T10:00:00Z"
               version: 3
 
+    ContainerSentToClarification:
+      name: ContainerSentToClarification
+      title: ContainerSentToClarification (consumed, material-flow-control)
+      summary: A container is held at clarification and is never dispatched until resolved.
+      description: |
+        `type` =
+        `com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification`,
+        source `/warehouse/material-flow-control`, subject and Kafka key = the
+        container id. Dedup subject = `container_id`, site empty; an already-held
+        container raises no second event upstream, so a repeat is a touch. ADR 0016.
+      contentType: application/cloudevents+json
+      tags:
+        - name: consumed
+      payload:
+        $ref: "#/components/schemas/ContainerSentToClarificationEvent"
+      examples:
+        - name: mismatch
+          summary: A scan mismatch held the container at clarification.
+          payload:
+            specversion: "1.0"
+            id: "6a3f2c1e-0000-4000-8000-000000000006"
+            source: "/warehouse/material-flow-control"
+            type: "com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification"
+            subject: "TOTE-4"
+            time: "2026-11-20T08:00:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:material-flow-control:events:ContainerSentToClarification:v1"
+            data:
+              container_id: "TOTE-4"
+              transport_order_id: "to-4"
+              transport_request_id: "task-4.1"
+              reason: "MISMATCH"
+              scanned_container_id: "TOTE-9"
+              detected_at_location: "WH1-AUTO-ASRS-ASRS1-01-00-OUT1"
+              clarification_point: "WH1-CLR-CLR1"
+              sent_at: "2026-11-20T08:00:00Z"
+
+    TransportFailed:
+      name: TransportFailed
+      title: TransportFailed (consumed, material-flow-control)
+      summary: An accepted transport request ended without delivering its container.
+      description: |
+        `type` =
+        `com.warehouse.wes.material-flow-control.transportorder.TransportFailed`,
+        source `/warehouse/material-flow-control`, subject and Kafka key = the
+        transport order id. Dedup subject = `transport_order_id`. Cases open for
+        `SUBSYSTEM_FAULT` and `TIMEOUT`; `CLARIFICATION` and `CANCELLED` are skipped
+        (the clarification has its own fact). ADR 0016.
+      contentType: application/cloudevents+json
+      tags:
+        - name: consumed
+      payload:
+        $ref: "#/components/schemas/TransportFailedEvent"
+      examples:
+        - name: subsystem-fault
+          summary: A robot fault failed the transport.
+          payload:
+            specversion: "1.0"
+            id: "6a3f2c1e-0000-4000-8000-000000000005"
+            source: "/warehouse/material-flow-control"
+            type: "com.warehouse.wes.material-flow-control.transportorder.TransportFailed"
+            subject: "to-2"
+            time: "2026-11-20T08:05:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:material-flow-control:events:TransportFailed:v1"
+            data:
+              transport_order_id: "to-2"
+              transport_request_id: "task-2.1"
+              container_id: "TOTE-2"
+              purpose: "PICK"
+              reason: "SUBSYSTEM_FAULT"
+              subsystem_reason: "ROBOT_BLOCKED"
+              container_location: "WH1-AUTO-ASRS-ASRS1-01-00-OUT1"
+              failed_at: "2026-11-20T08:05:00Z"
+
     PackageMissedLoad:
       name: PackageMissedLoad
       title: PackageMissedLoad (consumed, outbound-shipping)
@@ -1944,6 +2041,42 @@ components:
                 carrier_scac: { type: [string, "null"] }
                 window_end: { type: string, format: date-time }
                 version: { type: integer, minimum: 1 }
+
+    ContainerSentToClarificationEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [container_id, reason, detected_at_location, sent_at]
+              properties:
+                container_id: { type: string, description: The held container; the dedup subject. }
+                transport_order_id: { type: string, description: The transport whose leg found the problem; may name an internal clarification move. }
+                transport_request_id: { type: string, description: Absent for an internal clarification move. }
+                reason: { type: string, enum: [NO_READ, MISMATCH, CONTAINER_NOT_AT_SOURCE, CONTAINER_NOT_AT_PORT, STORAGE_MAP_MISMATCH, CONTAINER_ON_FAILED_ROBOT] }
+                scanned_container_id: { type: string }
+                detected_at_location: { type: string }
+                clarification_point: { type: string }
+                sent_at: { type: string, format: date-time }
+
+    TransportFailedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [transport_order_id, transport_request_id, container_id, purpose, reason, failed_at]
+              properties:
+                transport_order_id: { type: string, description: The failed order; the dedup subject. }
+                transport_request_id: { type: string }
+                container_id: { type: string }
+                purpose: { type: string, enum: [PICK, PUTAWAY, REPLENISH, OUTBOUND, RETURN] }
+                reason: { type: string, enum: [CLARIFICATION, SUBSYSTEM_FAULT, CANCELLED, TIMEOUT] }
+                subsystem_reason: { type: string }
+                container_location: { type: string }
+                failed_at: { type: string, format: date-time }
 
     PackageMissedLoadEvent:
       allOf:
