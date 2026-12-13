@@ -11,6 +11,7 @@ Route -> use case, kept in sync with `apis/openapi.yaml`.
 
 - `GET  /exceptions?status=&queue=&site=&sourceType=` -> `ListOpenExceptions` (200 + `[]`, never 404 on a list)
 - `GET  /exceptions/{caseId}`                          -> `GetException`
+- `POST /exceptions`                                   -> `OpenManualException` (201 + `Location`; the narrow operator lane of ADR 0017, *Proposed*: manual source types only, `X-Actor` required, 409 `exception-already-open`, 422 `manual-source-type-not-allowed` / `policy-undeclared`)
 - `POST /exceptions/{caseId}/triage-decisions`                   -> `TriageException` (200; body `{severity, queue}`)
 - `POST /exceptions/{caseId}/assignments`                   -> `AssignException` (200; body `{assignee}`)
 - `POST /exceptions/{caseId}/resolutions`                  -> `ResolveException` (200; body `{resolutionCode, rootCause, note}`; 409 `case-already-resolved`)
@@ -18,7 +19,7 @@ Route -> use case, kept in sync with `apis/openapi.yaml`.
 - `GET  /exception-policies`                           -> reads
 - `GET  /healthz`, `GET /readyz` (drain gate + Postgres ping + Kafka metadata), `GET /metrics`
 
-There is deliberately no `POST /exceptions`: every case comes from a consumed fact (ADR 0001).
+Every case comes from a consumed fact (ADR 0001) except the operator lane `POST /exceptions` (ADR 0017, *Proposed*): a manual source type only, the operator recorded, never touching a case. No MCP or A2A tool opens a case.
 
 ## Conventions
 

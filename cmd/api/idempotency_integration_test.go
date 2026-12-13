@@ -54,7 +54,7 @@ type idemService struct {
 func bootIdem(t *testing.T) *idemService {
 	t.Helper()
 	pool := pgtest.NewPool(t)
-	server := buildServer(pool, postgres.NewUnitOfWork(pool), system.Clock{}, nil)
+	server := buildServer(pool, postgres.NewUnitOfWork(pool), system.Clock{}, nil, nil)
 	down := &outboxDown{EventPublisher: server.Assign.Events}
 	server.Assign.Events = down
 	srv := httptest.NewServer(inboundhttp.NewRouter(server))
@@ -107,7 +107,7 @@ const triageBody = `{"severity":"CRITICAL","queue":"cps-inbound"}`
 // TestPostgresPostsAreKeyedReplayedAndConflict: missing key 400, a fresh key
 // runs once, the replay is byte-identical with Idempotency-Replayed: true, the
 // key cannot be reused on another body or another route, and POST /exceptions
-// (the permanent 405) is keyed like every POST.
+// (the operator lane, ADR 0017) is keyed like every POST.
 func TestPostgresPostsAreKeyedReplayedAndConflict(t *testing.T) {
 	s := bootIdem(t)
 	for _, path := range []string{"/exceptions", "/exceptions/case-1/triage-decisions", "/exceptions/case-1/assignments", "/exceptions/case-1/resolutions"} {
@@ -137,14 +137,35 @@ func TestPostgresPostsAreKeyedReplayedAndConflict(t *testing.T) {
 		t.Fatalf("same key, other route = %d %s, want 409 idempotency-key-reused", status, body)
 	}
 
-	// POST /exceptions: the keyed, stored, replayed 405.
-	status, body, first = s.post("/exceptions", `{}`, "k-create")
-	if status != http.StatusMethodNotAllowed || first.Get("Idempotency-Replayed") != "" {
-		t.Fatalf("POST /exceptions = %d %s (headers %v), want the 405 as a first execution", status, body, first)
+	// POST /exceptions: the keyed, stored, replayed 201 (migration 0008
+	// declared the manual type's policy in the real database).
+	const open = `{"sourceType":"com.warehouse.wes.exception-management.exceptioncase.ManualException","sourceSubject":"bin-A-12","note":"pallet split"}`
+	post := func(key string) (int, string, http.Header) {
+		req, err := http.NewRequest(http.MethodPost, s.srv.URL+"/exceptions", strings.NewReader(open))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Idempotency-Key", key)
+		req.Header.Set("X-Actor", "ops-amy")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		raw, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(raw), resp.Header
 	}
-	status2, body2, again = s.post("/exceptions", `{}`, "k-create")
-	if status2 != status || body2 != body || again.Get("Idempotency-Replayed") != "true" || again.Get("Allow") != "GET" {
+	outbox := s.count("outbox")
+	status, body, first = post("k-create")
+	if status != http.StatusCreated || first.Get("Idempotency-Replayed") != "" || !strings.HasPrefix(first.Get("Location"), "/exceptions/case-") {
+		t.Fatalf("POST /exceptions = %d %s (headers %v), want 201 with a Location as a first execution", status, body, first)
+	}
+	status2, body2, again = post("k-create")
+	if status2 != status || body2 != body || again.Get("Idempotency-Replayed") != "true" || again.Get("Location") != first.Get("Location") {
 		t.Fatalf("POST /exceptions replay = %d %s (headers %v)", status2, body2, again)
+	}
+	if n := s.count("outbox"); n != outbox+1 {
+		t.Fatalf("outbox rows = %d, want %d: one ExceptionOpened, the replay publishes nothing", n, outbox+1)
 	}
 	if n := s.count("idempotency_keys"); n != 2 {
 		t.Fatalf("idempotency rows = %d, want 2 (one per logical submit)", n)

@@ -100,3 +100,14 @@ This resolves the open point of the store design above ("TTL/retention: none") w
 - `idempotency_keys` stops growing: the hourly purge deletes every row the read guard already ignores, oldest first, bounded per statement.
 - `apis/openapi.yaml` descriptions now state the 24-hour window (the parameter, the info block, the 409 problem); `docs/docs/api-reference/rest` regenerated.
 - Tests: the Postgres proofs in `cmd/api/idempotency_retention_integration_test.go` (an expired key executes again, the purge deletes expired keeps live, one batch per pass, a held row is skipped not waited for, requests racing the purge), the contract suite `repocontract.IdempotencyRetention` on both stores, the middleware unit tests in `internal/adapters/inbound/http/idempotency_retention_test.go`, and the worker loop tests in `cmd/api/retention_test.go`.
+
+## Amendment (2026-12-13): `POST /exceptions` is no longer a permanent 405 (ADR 0017, Proposed)
+
+The rows above that call `POST /exceptions` the permanent 405 (`case-not-found`, `method-not-allowed`) record the state of 2026-11-20. [ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane) proposes a narrow operator lane; `method-not-allowed` remains the router's answer for every other method/path mismatch (still FINAL: the route table is static) and a case can now also come from an operator, so a `404 case-not-found` is still a fact (or an assertion) not seen yet (still RETRYABLE). The lane adds four problem types; the table below is the one the build checks them against.
+
+| slug | class | why |
+|---|---|---|
+| `invalid-exception` | FINAL | fields of the request body (blank subject/note/site, payload that is not an object) |
+| `manual-source-type-not-allowed` | FINAL | the allow-list is code (`usecases.ManualSourceTypes`): a function of the request alone |
+| `policy-undeclared` | RETRYABLE | nothing committed; a policy can be declared at any moment, after which the same request succeeds |
+| `exception-already-open` | RETRYABLE | nothing committed; the owner of the key is state that changes (a retry executes again and meets the current owner). The `Idempotency-Key` seeds the case's source event id, so a retry of an open that DID commit replays the case instead of conflicting |

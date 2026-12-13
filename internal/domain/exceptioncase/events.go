@@ -36,7 +36,8 @@ func (h Header) OccurredAt() time.Time { return h.At }
 
 // ExceptionOpened is raised by Open: a source fact created a case (first
 // occurrence of the dedup key). SourcePayload is the frozen copy of the
-// source fact's data.
+// source fact's data. Actor is the system for a consumed fact and the
+// operator for a manually asserted case (ADR 0017).
 type ExceptionOpened struct {
 	Header
 	Key           shared.DedupKey
@@ -45,6 +46,7 @@ type ExceptionOpened struct {
 	SLADueAt      time.Time
 	SourceEventID string
 	SourcePayload []byte
+	Actor         shared.Actor
 }
 
 // EventName returns "ExceptionOpened".

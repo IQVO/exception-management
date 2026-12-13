@@ -16,6 +16,7 @@ model or the term is wrong.
 | --- | --- |
 | **Problem Solve** | The operational work this context owns: taking an anomaly someone detected and driving it to a root cause. On the floor this is the name of the job; in the fleet it had no model before ADR 0001. |
 | **ExceptionCase (case)** | One owned anomaly with a lifecycle: the frozen source fact, the dedup key, triage, an owner, an SLA clock, occurrences and the resolution. Aggregate root (`internal/domain/exceptioncase`). |
+| **Manual case** | A case an operator opened by hand through `POST /exceptions` ([ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed*): a manual source type, the operator as actor, `manual: true` in the frozen payload. It never touches an existing case. |
 | **Source fact** | The producer's event that opened (or touched) a case. Its payload is frozen on the case at open and never re-fetched. |
 | **Source type / source subject** | The full CloudEvents `type` and `subject` of the source fact. Two of the three dedup key parts. |
 | **Dedup key** | (source type, source subject, site). At most ONE open case exists per key; a repeated fact touches the open case. |

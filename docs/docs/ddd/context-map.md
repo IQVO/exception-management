@@ -83,8 +83,8 @@ bodies are immutable, this table is the current truth.
 - workforce-management `PathUnderstaffed` and network-inventory-planning
   `TransferStuckDetected`: analytics-topic-only today; a promotion PR on
   the producer side is the precondition (dashed edges above).
-- Manual case creation, associate paging, labor-cost correlation: excluded
-  from v1 by ADR 0001.
+- Associate paging, labor-cost correlation: excluded from v1 by ADR 0001. Manual case creation
+  was excluded too; [ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane) (*Proposed*) proposes a narrow operator lane.
 
 ## Team relationships
 

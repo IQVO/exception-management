@@ -87,7 +87,7 @@ ops-agent work cases instead of raw events.
 | `warehouse.yard-management.events` | `...yardvisit.VisitRejected`, `...trailer.SealExceptionRaised`, `...trailer.TrailerDwellExceeded`, `...yardcheck.YardCheckClosed` — `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP` | Conformist |
 | `warehouse.dock-scheduling.events` | `...dockappointment.DockAppointmentNoShow` — `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP` | Conformist |
 | `warehouse.outbound-shipping.events` | `...shippingpackage.PackageMissedLoad` — `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP` | Conformist |
-| REST | `GET/POST /exceptions*` (list, triage, assign, resolve), `GET/PUT /exception-policies*` | Operator commands; deliberately no `POST /exceptions` |
+| REST | `GET/POST /exceptions*` (list, open-by-hand, triage, assign, resolve), `GET/PUT /exception-policies*` | Operator commands; `POST /exceptions` is the narrow manual lane of ADR 0017 (*Proposed*) |
 | Roadmap | workforce-management `PathUnderstaffed`, network-inventory-planning `TransferStuckDetected` (analytics-topic sources, promotion pending) | planned / not built |
 
 ## Outbound communication
@@ -121,7 +121,8 @@ correlated fact, work unit ref, policy version — each defined on
 - Auto-resolve is a declarative policy rule ("close when `<type>` arrives
   with the same subject within N minutes"), never agent-initiated; the
   ops-agent stays zero-write.
-- No manual case creation: every case is a fact another context published.
+- Manual case creation only through the narrow operator lane of ADR 0017 (*Proposed*): a manual
+  source type, the operator recorded; every other case is a fact another context published.
 
 ## Assumptions
 
@@ -154,5 +155,5 @@ correlated fact, work unit ref, policy version — each defined on
   auto-resolution policies and agent recommendations at scale.)
 - The analytics mirror (ADR 0004) and its projector are built (ADR 0013); no consumer of the mirror
   other than `cmd/exceptions-projector` is evidenced.
-- v2 candidates deliberately parked in ADR 0001: manual case creation,
-  associate paging, labor-cost correlation.
+- v2 candidates deliberately parked in ADR 0001: associate paging, labor-cost correlation (manual
+  case creation is proposed as a narrow lane in ADR 0017).

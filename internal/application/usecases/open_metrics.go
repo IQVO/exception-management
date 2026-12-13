@@ -29,6 +29,9 @@ const (
 	reasonInvalidFact            = "invalid-fact"
 	reasonConcurrentModification = "concurrent-modification"
 	reasonOpenCaseExists         = "open-case-exists"
+	reasonManualTypeNotAllowed   = "manual-source-type-not-allowed"
+	reasonAlreadyOpen            = "exception-already-open"
+	reasonInvalidActor           = "invalid-actor"
 	reasonInternalError          = "internal-error"
 )
 
@@ -41,6 +44,10 @@ var rejectionReasons = []struct {
 	{ErrPolicyUndeclared, reasonPolicyUndeclared},
 	{ErrConcurrentModification, reasonConcurrentModification},
 	{ErrOpenCaseExists, reasonOpenCaseExists},
+	{ErrExceptionAlreadyOpen, reasonAlreadyOpen},
+	{ErrManualSourceTypeNotAllowed, reasonManualTypeNotAllowed},
+	{ErrBlankNote, reasonInvalidFact},
+	{shared.ErrBlankActor, reasonInvalidActor},
 	{shared.ErrBlankSourceType, reasonInvalidFact},
 	{shared.ErrBlankSourceSubject, reasonInvalidFact},
 	{shared.ErrInvalidSite, reasonInvalidFact},
@@ -68,7 +75,12 @@ func (uc *OpenOrTouchException) metrics() ports.CaseMetrics {
 // record counts one Execute: the decision when err is nil, else a rejection
 // with the reason of err.
 func (uc *OpenOrTouchException) record(ctx context.Context, c *exceptioncase.Case, outcome openOutcome, err error) {
-	m := uc.metrics()
+	recordOutcome(ctx, uc.metrics(), c, outcome, err)
+}
+
+// recordOutcome counts one open decision on m (shared by the consumer path
+// and the manual lane, ADR 0017).
+func recordOutcome(ctx context.Context, m ports.CaseMetrics, c *exceptioncase.Case, outcome openOutcome, err error) {
 	if err != nil {
 		m.CaseRejected(ctx, rejectionReason(err))
 		return

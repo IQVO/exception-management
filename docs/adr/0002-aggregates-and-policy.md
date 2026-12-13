@@ -121,3 +121,7 @@ fed by the events; they hold no decision logic.
   explainable; a generic workflow engine was explicitly rejected (ADR 0001).
 - No manual case creation exists anywhere in the model: every constructor
   path starts from a consumed fact.
+
+## Amendment (2026-12-13): manual case creation
+
+The consequence *No manual case creation exists anywhere in the model* is the sentence [ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane) proposes to supersede: `exceptioncase.OpenManual` is a second constructor path, for an operator and a manual source type only, sharing `validateOpen` with `Open`. The dedup rule above (one case per key, open or resolved) is unchanged and is what the manual lane refuses with `409`. The text above stands as the record of 2026-10-21; ADR 0017 is **Proposed** until the owner confirms it.

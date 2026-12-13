@@ -49,26 +49,31 @@ func TestIdempotencyKeyInvalidIs400(t *testing.T) {
 		http.StatusNotFound, idemKey(strings.Repeat("k", 128))), http.StatusNotFound, "case-not-found")
 }
 
-// POST /exceptions is the permanent 405 ("a case is always a consumed fact"),
-// and like every POST it sits behind the middleware: the key is demanded
-// first, the 405 is stored and replayed, and the key cannot be reused on
-// another request.
-func TestIdempotencyWrapsTheNoCreate405(t *testing.T) {
+// POST /exceptions (ADR 0017) sits behind the middleware like every POST: the
+// key is demanded first, the 201 is stored and replayed with its Location, and
+// the key cannot be reused on another request.
+func TestIdempotencyWrapsTheManualOpen(t *testing.T) {
 	f := newFixture(t)
+	f.declareManualPolicy(t)
 	h, _ := f.withIdempotency(t)
 
-	first := mustCall(t, h, http.MethodPost, "/exceptions", `{}`, http.StatusMethodNotAllowed, idemKey("k-405"))
+	wantProblem(t, mustCall(t, h, http.MethodPost, "/exceptions", manualBody, http.StatusBadRequest, map[string]string{"X-Actor": "ops-amy"}),
+		http.StatusBadRequest, "idempotency-key-required")
+	first := mustCall(t, h, http.MethodPost, "/exceptions", manualBody, http.StatusCreated, operator("k-open"))
 	if got := first.Header().Get(IdempotencyReplayedHeader); got != "" {
 		t.Fatalf("the first answer carries %s: %q", IdempotencyReplayedHeader, got)
 	}
-	replayed := mustCall(t, h, http.MethodPost, "/exceptions", `{}`, http.StatusMethodNotAllowed, idemKey("k-405"))
+	replayed := mustCall(t, h, http.MethodPost, "/exceptions", manualBody, http.StatusCreated, operator("k-open"))
 	if got := replayed.Header().Get(IdempotencyReplayedHeader); got != "true" {
 		t.Fatalf("%s = %q on the replay, want true", IdempotencyReplayedHeader, got)
 	}
-	if first.Body.String() != replayed.Body.String() || replayed.Header().Get("Allow") != "GET" {
-		t.Fatalf("replay = %s (Allow %q), want the stored %s", replayed.Body.String(), replayed.Header().Get("Allow"), first.Body.String())
+	if first.Body.String() != replayed.Body.String() || replayed.Header().Get("Location") != first.Header().Get("Location") || first.Header().Get("Location") == "" {
+		t.Fatalf("replay = %s (Location %q), want the stored %s (%q)", replayed.Body.String(), replayed.Header().Get("Location"), first.Body.String(), first.Header().Get("Location"))
 	}
-	wantProblem(t, mustCall(t, h, http.MethodPost, "/exceptions", `{"x":1}`, http.StatusConflict, idemKey("k-405")),
+	if n := len(f.ev.CaseEventNames()); n != 1 {
+		t.Fatalf("%d ExceptionOpened events, want 1: a replay opens nothing", n)
+	}
+	wantProblem(t, mustCall(t, h, http.MethodPost, "/exceptions", `{"x":1}`, http.StatusConflict, operator("k-open")),
 		http.StatusConflict, "idempotency-key-reused")
 }
 

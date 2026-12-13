@@ -44,6 +44,7 @@ func newFixture(t *testing.T) *fixture {
 	f.srv = &Server{
 		List:         &usecases.ListOpenExceptions{Cases: f.cases},
 		Get:          &usecases.GetException{Cases: f.cases},
+		Open:         &usecases.OpenManualException{Cases: f.cases, Policies: f.pol, Events: f.ev, IDs: f.ids, Clock: memory.Clock{T: f.now}},
 		Triage:       &usecases.TriageException{Cases: f.cases, Events: f.ev, Clock: memory.Clock{T: f.now}},
 		Assign:       &usecases.AssignException{Cases: f.cases, Events: f.ev, Clock: memory.Clock{T: f.now}},
 		Resolve:      &usecases.ResolveException{Cases: f.cases, Events: f.ev, Clock: memory.Clock{T: f.now}},

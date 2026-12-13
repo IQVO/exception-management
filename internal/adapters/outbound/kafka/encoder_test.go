@@ -52,7 +52,7 @@ func goldenCases(t *testing.T) []goldenCase {
 			fact: outbox.Fact{
 				EventID: "6f1d2c3b-4a5e-4b7c-8d9e-0a1b2c3d4e5f", Entity: "exceptioncase", Event: "ExceptionOpened",
 				AggregateID: caseID, OccurredAt: at(9, 30),
-				Data: data(t, `{"case_id":"`+caseID+`","source_type":"`+taskCE+`","source_subject":"task-8a1f","site_id":null,"severity":"HIGH","queue":"ps-main","opened_at":"2026-10-21T09:30:00Z","sla_due_at":"2026-10-21T10:00:00Z","source_event_id":"0e8d7c6b-5a4f-4c3b-9e2d-1f0a9b8c7d6e","source_payload":{"task_id":"task-8a1f","order_ref":"wu-8a1f","task_type":"PICK","cpt":"2026-09-30T14:55:00Z"}}`),
+				Data: data(t, `{"case_id":"`+caseID+`","source_type":"`+taskCE+`","source_subject":"task-8a1f","site_id":null,"severity":"HIGH","queue":"ps-main","opened_at":"2026-10-21T09:30:00Z","sla_due_at":"2026-10-21T10:00:00Z","source_event_id":"0e8d7c6b-5a4f-4c3b-9e2d-1f0a9b8c7d6e","source_payload":{"task_id":"task-8a1f","order_ref":"wu-8a1f","task_type":"PICK","cpt":"2026-09-30T14:55:00Z"},"actor":"system"}`),
 			},
 		},
 		{

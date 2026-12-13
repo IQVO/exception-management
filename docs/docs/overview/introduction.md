@@ -15,8 +15,9 @@ exactly one case per problem, and runs the case through triage, assignment, an S
 resolution with a recorded root cause. It is a **WES-tier Supporting** context: it never fixes the
 anomaly itself; it makes sure no anomaly is invisible, unowned or unmeasured.
 
-- Cases are opened **only** from consumed facts — there is deliberately no `POST /exceptions`
-  ([ADR 0001](/docs/adr/0001-exception-management-bounded-context)).
+- Cases are opened from consumed facts ([ADR 0001](/docs/adr/0001-exception-management-bounded-context))
+  — and, in the narrow operator lane, by a person through `POST /exceptions` under a manual source
+  type with the operator recorded ([ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed*).
 - Operators triage, assign and resolve over REST; every accepted transition records its actor.
 - A versioned `ExceptionPolicy` per source type sets severity, queue, SLA minutes and an optional
   **auto-resolve** rule (for example: an `OrderRepromised` fact closes the `TaskCPTMissed` case of

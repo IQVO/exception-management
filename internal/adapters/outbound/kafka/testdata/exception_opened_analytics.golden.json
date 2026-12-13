@@ -22,6 +22,7 @@
       "order_ref": "wu-8a1f",
       "task_type": "PICK",
       "cpt": "2026-09-30T14:55:00Z"
-    }
+    },
+    "actor": "system"
   }
 }

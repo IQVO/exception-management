@@ -22,8 +22,8 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
-          id: "api-reference/rest/reject-create-exception",
-          label: "Cases are never created over REST (always 405)",
+          id: "api-reference/rest/open-exception",
+          label: "Open a case by hand (a manual source type only)",
           className: "api-method post",
         },
         {

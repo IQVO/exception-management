@@ -139,6 +139,20 @@ var (
 		"resolutionCode and rootCause must not be blank", replayFinal}
 	invalidPolicyProblem = problem{http.StatusBadRequest, "invalid-policy", "Policy is invalid",
 		"slaMinutes must be at least 1 and autoResolve.onType, when present, must be a full CloudEvents type", replayFinal}
+	invalidExceptionProblem = problem{http.StatusBadRequest, "invalid-exception", "Exception is invalid",
+		"sourceSubject and note must not be blank, siteId when present must not be blank, and payload when present must be a JSON object", replayFinal}
+)
+
+// The manual lane's refusals (ADR 0017). The allow-list is code, so its
+// refusal is a function of the request: FINAL. A policy can be declared and
+// an open case resolved at any moment, so those two are RETRYABLE.
+var (
+	manualSourceTypeProblem = problem{http.StatusUnprocessableEntity, "manual-source-type-not-allowed", "The source type cannot be opened by hand",
+		"sourceType must be an operator-lane type (" + usecases.ManualExceptionType + "); a producer's fact cannot be asserted by a person", replayFinal}
+	policyUndeclaredProblem = problem{http.StatusUnprocessableEntity, "policy-undeclared", "No policy is declared for the source type",
+		"declare the policy of the source type (PUT /exception-policies/{sourceType}) before opening a case under it", replayRetryable}
+	exceptionAlreadyOpenProblem = problem{http.StatusConflict, "exception-already-open", "A case already exists for this source",
+		"a case already exists for this sourceType, sourceSubject and siteId (the dedup key spans the case's life, ADR 0002); a manual open never touches a case: act on that one or name another sourceSubject", replayRetryable}
 )
 
 // problemCatalogue maps every typed error to its problem, in match order.
@@ -186,10 +200,22 @@ var problemCatalogue = []struct {
 	{exceptionpolicy.ErrInvalidSourceType, invalidSourceTypeProblem},
 	{exceptionpolicy.ErrInvalidSLA, invalidPolicyProblem},
 
-	// The miss of a named case. A case opens only from a consumed fact
-	// (ADR 0001; POST /exceptions is the permanent 405), so the missing case
-	// is a fact this service has not consumed yet — it can arrive moments
-	// later: RETRYABLE.
+	// Opening a case by hand (ADR 0017).
+	{usecases.ErrManualSourceTypeNotAllowed, manualSourceTypeProblem},
+	{usecases.ErrPolicyUndeclared, policyUndeclaredProblem},
+	{usecases.ErrExceptionAlreadyOpen, exceptionAlreadyOpenProblem},
+	{usecases.ErrOpenCaseExists, exceptionAlreadyOpenProblem},
+	{usecases.ErrBlankNote, invalidExceptionProblem},
+	{shared.ErrBlankSourceType, invalidSourceTypeProblem},
+	{shared.ErrBlankSourceSubject, invalidExceptionProblem},
+	{shared.ErrInvalidSite, invalidExceptionProblem},
+	{exceptioncase.ErrEmptySourcePayload, invalidExceptionProblem},
+	{exceptioncase.ErrBlankSourceEventID, invalidExceptionProblem},
+
+	// The miss of a named case. A case opens from a consumed fact (or, ADR
+	// 0017, from an operator's POST /exceptions under a manual type), so the
+	// missing case is a fact this service has not consumed yet — it can
+	// arrive moments later: RETRYABLE.
 	{ports.ErrNotFound, problem{status: http.StatusNotFound, slug: "case-not-found", title: "Exception case not found",
 		detail: "exception case not found", class: replayRetryable}},
 
