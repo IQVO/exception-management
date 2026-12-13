@@ -14,8 +14,8 @@ is no degraded mode to fall into.
 
 The service ships as the `exception-management` Helm chart (`charts/exception-management`):
 `cmd/api` as the main Deployment, `cmd/mcp` as an optional second component (default off). In the
-local kind cluster the image is built from the checkout and side-loaded
-(`kind load docker-image`, `pullPolicy: IfNotPresent`); the render fails with a named value when
+k3s cluster the image is the released tag pulled from `ghcr.io/iqvo` (nothing is
+built or side-loaded locally, warehouse-infra ADR 0011); the render fails with a named value when
 `database.*` or `kafka.brokers` is missing — that is deliberate.
 
 ```bash
