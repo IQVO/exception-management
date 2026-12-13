@@ -17,7 +17,7 @@ flowchart LR
     FE["fulfillment-execution\nTaskCPTMissed · PackageDiverted ·\nWeightDiscrepancyDetected"]
     WP["work-planning\nBacklogThresholdBreached"]
     NF["network-fulfillment\nAcknowledgementDeadlineAtRisk ·\nOrphanedHoldCancelled"]
-    IS["inventory-storage\nDiscrepancyDetected ·\nItemUnlocated ·\nStockHeld/StockReleased/\nStockDispositioned (ADR 0012)"]
+    IS["inventory-storage\nDiscrepancyDetected ·\nItemUnlocated ·\nStagedHoldShortfall (ADR 0018) ·\nStockHeld/StockReleased/\nStockDispositioned (ADR 0012)"]
     RP["returns-processing\nUnexpectedReturnReceived"]
     IR["inbound-receiving\nCartonDiscrepancyRaised"]
     YM["yard-management\nVisitRejected · SealExceptionRaised ·\nTrailerDwellExceeded · YardCheckClosed"]

@@ -180,7 +180,7 @@ per ADR 0003):
 | `warehouse.work-planning.events` | `BacklogThresholdBreached` | `WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP` |
 | `warehouse.network-fulfillment.events` | `AcknowledgementDeadlineAtRisk`, `OrphanedHoldCancelled` | `NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP` |
 | `warehouse.order-management.events` | `OrderRepromised` (policy correlation) | `ORDER_CORRELATION_CONSUMER_GROUP` |
-| `warehouse.inventory.events` | `DiscrepancyDetected`, `ItemUnlocated` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` |
+| `warehouse.inventory.events` | `DiscrepancyDetected`, `ItemUnlocated`, `StagedHoldShortfall` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` |
 | `warehouse.inventory.events` (second group, ADR 0012) | `StockHeld`, `StockReleased`, `StockDispositioned` — one case per held unit, closed on disposition/release | `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` |
 | `warehouse.returns-processing.events` | `UnexpectedReturnReceived` | `RETURNS_EXCEPTIONS_CONSUMER_GROUP` |
 | `warehouse.inbound-receiving.events` | `CartonDiscrepancyRaised` (ADR 0006) | `CARTON_DISCREPANCY_CONSUMER_GROUP` |

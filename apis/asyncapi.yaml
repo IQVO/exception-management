@@ -354,8 +354,10 @@ channels:
       consumer-first). `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` (ADR 0012)
       consumes the held-stock facts `StockHeld`, `StockReleased` and
       `StockDispositioned`: every held unit gets exactly one open case,
-      auto-resolved when the hold ends. Every other type on the topic is
-      ignored by both groups.
+      auto-resolved when the hold ends. The first group also consumes
+      `StagedHoldShortfall` (ADR 0018): one case per held receipt line whose
+      hold asked for more units than were still staged. Every other type on
+      the topic is ignored by both groups.
     publish:
       operationId: consumeInventoryEvents
       summary: Consume count discrepancies, unlocated stock and held-stock facts.
@@ -366,14 +368,18 @@ channels:
         a closing disposition (`RELEASE`, `RETURN_TO_VENDOR`, `SCRAP`) or a
         release auto-resolves it with the outcome in the resolution note,
         while a `REWORK` disposition keeps the unit held and the case open
-        (the arrival is recorded as an occurrence). The CloudEvents `id`
-        claim and the effect commit in one transaction.
+        (the arrival is recorded as an occurrence). A `StagedHoldShortfall`
+        opens or touches the case of its receipt line (`receipt_id` and
+        `line_no`, not the SKU subject); a payload with no receipt id or no
+        positive line number is dead-lettered. The CloudEvents `id` claim and
+        the effect commit in one transaction.
       tags:
         - name: consumed
       message:
         oneOf:
           - $ref: "#/components/messages/DiscrepancyDetected"
           - $ref: "#/components/messages/ItemUnlocated"
+          - $ref: "#/components/messages/StagedHoldShortfall"
           - $ref: "#/components/messages/StockHeld"
           - $ref: "#/components/messages/StockReleased"
           - $ref: "#/components/messages/StockDispositioned"
@@ -1317,6 +1323,47 @@ components:
               counted: 47
               system: 50
 
+    StagedHoldShortfall:
+      name: StagedHoldShortfall
+      title: StagedHoldShortfall (consumed, inventory-storage)
+      summary: A receiving hold asked for more units than were still staged; a person decides about the rest.
+      description: |
+        `type` = `com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall`,
+        source `/warehouse/inventory-storage`, dataschema
+        `urn:warehouse:inventory-storage:events:StagedHoldShortfall:v1`.
+        Subject and Kafka key = the SKU. The case is keyed on the held receipt
+        line, `<receipt_id>/<line_no>`, with an empty site (ADR 0018); the
+        payload is frozen on the case. Unknown fields are ignored.
+      contentType: application/cloudevents+json
+      tags:
+        - name: consumed
+      payload:
+        $ref: "#/components/schemas/StagedHoldShortfallEvent"
+      examples:
+        - name: partlyStowed
+          summary: Two of five held units were still staged; three were already stowed.
+          payload:
+            specversion: "1.0"
+            id: "0b7c4a1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c"
+            source: "/warehouse/inventory-storage"
+            type: "com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall"
+            subject: "SKU-1"
+            time: "2026-08-21T22:00:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:inventory-storage:events:StagedHoldShortfall:v1"
+            data:
+              sku: "SKU-1"
+              owner_ref: "seller-a"
+              reason: "SUSPECT"
+              receipt_id: "R-1"
+              asn_number: "ASN-1"
+              line_no: 2
+              requested_quantity: 5
+              moved_quantity: 2
+              shortfall_quantity: 3
+              held_unit_id: "hu-1"
+              at: "2026-08-21T22:00:00Z"
+
     ItemUnlocated:
       name: ItemUnlocated
       title: ItemUnlocated (consumed, inventory-storage)
@@ -2121,6 +2168,27 @@ components:
                 sku: { type: string }
                 bin_id: { type: string, description: The bin the stock was believed to be in. }
                 quantity: { type: integer, minimum: 1, description: Quantity that could not be accounted for. }
+
+    StagedHoldShortfallEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [sku, reason, receipt_id, asn_number, line_no, requested_quantity, moved_quantity, shortfall_quantity, at]
+              properties:
+                sku: { type: string, description: The SKU of the held line (the subject). }
+                owner_ref: { type: string, description: Owner of the stock; absent for fleet-owned stock. }
+                reason: { type: string, enum: [QC_PENDING, SUSPECT], description: The receiving hold reason. }
+                receipt_id: { type: string, description: The inbound receipt of the held line (first part of the case subject). }
+                asn_number: { type: string, description: The ASN of the receipt. }
+                line_no: { type: integer, minimum: 1, description: The receipt line (second part of the case subject). }
+                requested_quantity: { type: integer, minimum: 1, description: Good units the hold named. }
+                moved_quantity: { type: integer, minimum: 0, description: Units that were still staged and moved into held stock. }
+                shortfall_quantity: { type: integer, minimum: 1, description: Units not held (already stowed or never staged). }
+                held_unit_id: { type: string, description: The held unit the moved units went to; absent when nothing moved. }
+                at: { type: string, format: date-time }
 
     StockHeldEvent:
       allOf:

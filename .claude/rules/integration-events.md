@@ -87,6 +87,7 @@ standard page). Record this repo's own envelope decisions as ADRs under
 | `com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived` | `warehouse.returns-processing.events` | returns-processing | wave 3 |
 | `com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected` | `warehouse.inventory.events` | inventory-storage | after its promotion PR |
 | `com.warehouse.wms.inventory-storage.stock.ItemUnlocated` | `warehouse.inventory.events` | inventory-storage | after its promotion PR |
+| `com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall` | `warehouse.inventory.events` | inventory-storage | yes (ADR 0018); one case per receipt line |
 | `com.warehouse.wes.fulfillment-execution.package.PackageDiverted` | `warehouse.fulfillment.events` | fulfillment-execution | after its promotion PR |
 | `com.warehouse.wes.fulfillment-execution.package.WeightDiscrepancyDetected` | `warehouse.fulfillment.events` | fulfillment-execution | after its promotion PR |
 | `com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised` | `warehouse.inbound-receiving.events` | inbound-receiving | yes (ADR 0006) |

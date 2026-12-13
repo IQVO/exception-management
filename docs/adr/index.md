@@ -30,3 +30,4 @@ section.
 | [0014](/docs/adr/0014-adopt-the-fleet-observability-standard) | adopt the fleet observability standard — Tier 1 telemetry in every binary, one Tier 2 counter | Accepted (2026-11-14) |
 | [0015](/docs/adr/0015-every-problem-type-has-a-replay-class) | every problem type has a replay class; a retryable refusal is not stored | Accepted (2026-11-20); amended 2026-11-21, 2026-11-22 |
 | [0016](/docs/adr/0016-wcs-facts-open-cases) | WCS facts open cases — held containers and failed transport orders from material-flow-control | Accepted (2026-12-04) |
+| [0018](/docs/adr/0018-staged-hold-shortfall-cases) | a receiving-hold shortfall opens a case per receipt line | Accepted (2026-12-13) |

@@ -83,6 +83,7 @@ Payload rules:
 | `com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived` | `warehouse.returns-processing.events` | `RETURNS_EXCEPTIONS_CONSUMER_GROUP` | pinned consumer-first (producer ships in wave 3) |
 | `com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` | pending the producer's promotion PR (analytics-only today) |
 | `com.warehouse.wms.inventory-storage.stock.ItemUnlocated` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` | pending the producer's promotion PR (analytics-only today) |
+| `com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` | live (ADR 0018) |
 
 Planned, not built (analytics-topic only today, no consumer yet):
 workforce-management `PathUnderstaffed`, network-inventory-planning

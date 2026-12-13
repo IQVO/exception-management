@@ -15,7 +15,7 @@ flows down; one lane per aggregate.
 
 ```mermaid
 flowchart TB
-    subgraph SOURCES["Facts consumed (pink) - 20 types, eleven pinned consumer groups"]
+    subgraph SOURCES["Facts consumed (pink) - 21 types, eleven pinned consumer groups"]
         direction LR
         F1["TaskCPTMissed<br/>(re-fires each sweep)"]
         F2["PackageDiverted"]
@@ -26,6 +26,7 @@ flowchart TB
         F7["UnexpectedReturnReceived"]
         F8["DiscrepancyDetected"]
         F9["ItemUnlocated"]
+        F18["StagedHoldShortfall<br/>(one case per receipt line)"]
         F10["CartonDiscrepancyRaised<br/>(routed by kind)"]
         F11["StockHeld<br/>(one case per held unit)"]
         F12["VisitRejected"]
@@ -70,6 +71,7 @@ flowchart TB
     F7 --> P1
     F8 --> P1
     F9 --> P1
+    F18 --> P1
     F10 --> P1
     F11 --> P1
     F12 --> P1
