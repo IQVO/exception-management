@@ -84,7 +84,7 @@ type analyticsData struct {
 // dead-lettered.
 //
 // Nothing dials Kafka and no group joins here: Run builds the reader once the
-// topic exists (ADR 0017).
+// topic exists (ADR 0021).
 func NewAnalyticsConsumer(brokers []string, topic, groupID string, projection report.Projection, logger *slog.Logger) *Consumer {
 	handlers := make(map[string]HandlerFunc, len(analyticsKinds))
 	for fullType, kind := range analyticsKinds {

@@ -39,7 +39,7 @@ type Consumer struct {
 	Name  string
 	Topic string
 	// Reader, when set, is used as-is (unit tests inject one); nil means Run
-	// builds the real reader, after the topic wait (ADR 0017).
+	// builds the real reader, after the topic wait (ADR 0021).
 	Reader   Reader
 	Handlers map[string]HandlerFunc
 	Logger   *slog.Logger
@@ -55,13 +55,13 @@ type Consumer struct {
 	sleep sleepFunc // test hook; nil => real, ctx-cancellable sleep
 
 	lazy lazyReader // builds the real reader after the wait
-	wait topicWait  // ADR 0017: no group join before the topic exists
+	wait topicWait  // ADR 0021: no group join before the topic exists
 }
 
 // newConsumer builds a Consumer reading topic from brokers under groupID
 // (from an environment variable at the composition root, never a literal).
 // Nothing dials Kafka and no group joins here: the reader is built by Run once
-// the topic exists (ADR 0017).
+// the topic exists (ADR 0021).
 func newConsumer(name string, brokers []string, topic, groupID string, handlers map[string]HandlerFunc, logger *slog.Logger) *Consumer {
 	cfg := readerConfig(brokers, topic, groupID)
 	cfg.ErrorLogger = readerErrorLogger(defaultLogger(logger), name, topic)
@@ -76,7 +76,7 @@ func newConsumer(name string, brokers []string, topic, groupID string, handlers 
 	}
 }
 
-// Run first waits for the topic to exist (ADR 0017) and only then builds the
+// Run first waits for the topic to exist (ADR 0021) and only then builds the
 // reader and joins the group; a cancellation during the wait ends Run with the
 // context error, exactly like a cancellation inside the loop. It consumes
 // until ctx is cancelled (shutdown drain) or the reader fails. A message's

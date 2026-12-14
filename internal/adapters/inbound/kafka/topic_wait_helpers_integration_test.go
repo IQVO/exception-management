@@ -14,7 +14,7 @@ import (
 	tckafka "github.com/testcontainers/testcontainers-go/modules/kafka"
 )
 
-// Helpers of the topic-wait integration test (ADR 0017). The broker is private
+// Helpers of the topic-wait integration test (ADR 0021). The broker is private
 // to the test with topic auto-creation DISABLED, and the group coordinator is
 // bootstrapped BEFORE the consumers start. Both matter:
 //

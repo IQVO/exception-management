@@ -1,8 +1,8 @@
-// Package kafka holds this service's INBOUND Kafka consumers: the eleven
+// Package kafka holds this service's INBOUND Kafka consumers: the twelve
 // consumers of .claude/rules/integration-events.md (fulfillment, work
 // planning, network fulfillment, inventory, held stock, returns, carton
-// discrepancies, yard-management, dock-scheduling and outbound shipping —
-// ten exception-class fact consumers, the held-stock one reading the
+// discrepancies, yard-management, dock-scheduling, outbound shipping and
+// asrs-control — eleven exception-class fact consumers, the held-stock one reading the
 // inventory topic a second time under its own group, ADR 0012 — and
 // order correlation for auto-resolve). Every consumer decodes
 // CloudEvents 1.0 only, via internal/adapters/kafka/cloudevents, and
@@ -71,7 +71,7 @@ type Reader interface {
 //
 // kafkago.NewReader starts the consumer-group join at CONSTRUCTION, so a
 // consumer builds its reader only from Run, after topicWait saw its topic
-// exist (ADR 0017, topic_wait.go): a group that joins a missing topic gets an
+// exist (ADR 0021, topic_wait.go): a group that joins a missing topic gets an
 // empty assignment and is never rebalanced. Constructing a consumer therefore
 // never touches Kafka, and a missing topic or an unreachable broker never
 // blocks process startup.
@@ -88,7 +88,7 @@ func defaultLogger(logger *slog.Logger) *slog.Logger {
 
 // readerErrorLogger adapts logger to kafka-go's ErrorLogger: without it
 // kafka-go silently retries a failing group join or an unreachable broker
-// (a missing topic never reaches it: topicWait holds the join back, ADR 0017)
+// (a missing topic never reaches it: topicWait holds the join back, ADR 0021)
 // — surface every such retry as an ERROR log line so it is visible.
 func readerErrorLogger(logger *slog.Logger, consumer, topic string) kafkago.LoggerFunc {
 	return func(format string, args ...any) {

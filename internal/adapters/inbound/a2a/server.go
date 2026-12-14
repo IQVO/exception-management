@@ -94,7 +94,7 @@ func Card(cfg Config) *a2a.AgentCard {
 			{
 				ID:          skillFindExceptions,
 				Name:        "Find exception cases",
-				Description: "Reads exception cases, newest opened first. Give caseId (starts with case-) to read exactly one case, or any of status (OPEN, TRIAGED, ASSIGNED or RESOLVED; omitted means every status, open and resolved alike), queue, siteId and sourceType (the full CloudEvents type that opened the case) to list the matching cases; caseId cannot be combined with the filters, and no argument lists every case. Each case carries its dedup identity, severity, queue, occurrenceCount, escalated flag, assignee, SLA clock (slaMinutes, slaDueAt), the frozen sourcePayload of the opening fact, the resolution once resolved and the audit trail. Read-only; an unknown caseId is answered as a 404 problem.",
+				Description: "Reads exception cases, newest opened first. Give caseId (starts with case-) to read exactly one case, or any of status (OPEN, TRIAGED, ASSIGNED or RESOLVED; omitted means every status, open and resolved alike), queue, siteId and sourceType (the full CloudEvents type that opened the case) to list the matching cases; caseId cannot be combined with the filters, and no argument lists every case. Each case carries its dedup identity, severity, queue, occurrenceCount, escalated flag, assignee, SLA clock (slaMinutes, slaDueAt), the frozen sourcePayload of the opening fact (except StagedHoldShortfall, whose open case records the latest shortfall's payload (ADR 0018)), the resolution once resolved and the audit trail. Read-only; an unknown caseId is answered as a 404 problem.",
 				Tags:        []string{"exceptions", "cases", "read", "authority:L1"},
 				InputModes:  []string{contentTypeJSON},
 				Examples: []string{

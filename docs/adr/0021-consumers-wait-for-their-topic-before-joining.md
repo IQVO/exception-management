@@ -1,4 +1,4 @@
-# ADR 0017: the consumers wait for their topic before joining their group
+# ADR 0021: the consumers wait for their topic before joining their group
 
 - Status: Accepted (2026-12-14). Narrows nothing and changes no contract: the topics, the groups, the CloudEvents envelope,
   the dead-letter topics and the environment contract are as they were. It corrects a claim of ADR 0010 (a consumed topic
@@ -6,7 +6,7 @@
 
 ## Context
 
-Twelve domain consumers and one analytics consumer are kafka-go GROUP consumers, each reading ONE topic through ONE reader:
+Thirteen domain consumers and one analytics consumer are kafka-go GROUP consumers, each reading ONE topic through ONE reader:
 
 | Consumer (constructor) | Process | Topic | Group (env) |
 | --- | --- | --- | --- |
@@ -22,6 +22,7 @@ Twelve domain consumers and one analytics consumer are kafka-go GROUP consumers,
 | outbound shipping `NewOutboundShippingExceptionsConsumer` | `cmd/api` | `warehouse.outbound-shipping.events` | `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP` |
 | order correlation `NewOrderCorrelationConsumer` | `cmd/api` | `warehouse.order-management.events` | `ORDER_CORRELATION_CONSUMER_GROUP` |
 | material flow control `NewMaterialFlowControlExceptionsConsumer` (opt-in, ADR 0016) | `cmd/api` | `warehouse.material-flow-control.events` | the MFC group |
+| asrs control `NewAsrsControlExceptionsConsumer` | `cmd/api` | `warehouse.asrs-control.events` | `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP` |
 | analytics `NewAnalyticsConsumer` | `cmd/exceptions-projector` | `warehouse.exception-management.analytics` | the projector group |
 
 Fleet convention: the producing writer creates its topic, this service never does. On a fresh cluster with
@@ -65,7 +66,7 @@ Two near-misses hide the defect on other setups:
 
 | Site | Joins a group? | Decision |
 | --- | --- | --- |
-| `internal/adapters/inbound/kafka/consumer.go` `newConsumer` (called by the twelve domain constructors and their `...ForTopic` variants) | yes (`GroupID`) | wait + lazy reader: one site, twelve consumers |
+| `internal/adapters/inbound/kafka/consumer.go` `newConsumer` (called by the thirteen domain constructors and their `...ForTopic` variants) | yes (`GroupID`) | wait + lazy reader: one site, thirteen consumers |
 | `internal/adapters/inbound/kafka/analytics_consumer.go` `NewAnalyticsConsumer` | yes (`GroupID`, `StartOffset: FirstOffset`) | wait + lazy reader |
 | `internal/testing/kafkatest/kafkatest.go` `ReadN` | no: `Partition: 0`, no `GroupID` | test helper, not a site |
 

@@ -12,7 +12,7 @@ import (
 	kafkago "github.com/segmentio/kafka-go"
 )
 
-// The topic wait (ADR 0017) is a busy loop only in shape: it must exit the
+// The topic wait (ADR 0021) is a busy loop only in shape: it must exit the
 // moment every topic exists, keep retrying while it does not (no upper
 // bound), log the wait at most every ~10 s, and turn a cancelled context
 // into a clean stop. lazyReader must defer the reader — and so the
@@ -220,6 +220,7 @@ func everyConstructor() []*Consumer {
 		NewOutboundShippingExceptionsConsumer(b, "g", nil, nil),
 		NewOrderCorrelationConsumer(b, "g", nil, nil),
 		NewMaterialFlowControlExceptionsConsumer(b, "g", nil, nil, nil),
+		NewAsrsControlExceptionsConsumer(b, "g", nil, nil, nil),
 		NewAnalyticsConsumer(b, "t.analytics", "g", &fakeProjection{}, nil),
 	}
 }

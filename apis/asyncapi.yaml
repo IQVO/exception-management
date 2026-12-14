@@ -43,7 +43,9 @@ info:
     (`DockAppointmentNoShow`, ADR 0010) and outbound-shipping
     (`PackageMissedLoad`, ADR 0011). Each consumed message opens or
     touches exactly one open case per dedup key (source type, source subject,
-    site); the source payload is frozen on the case, never re-fetched. The
+    site); the source payload is frozen on the case, never re-fetched,
+    except StagedHoldShortfall, whose open case records the latest
+    shortfall's payload (ADR 0018). The
     consumed messages below are the producers' own contracts, restated here
     and never imported.
 
@@ -205,7 +207,10 @@ channels:
       description: |
         Both events re-fire on every sweep pass for as long as the condition
         holds: a repeat touches the open case (occurrence + 1, `lastSeenAt`),
-        never opens a second one. The CloudEvents `id` claim and the effect
+        never opens a second one. An `AcknowledgementDeadlineAtRisk` with
+        `phase: OVERDUE` also escalates the case at once (ADR 0019); when the
+        latest case was resolved before `acknowledgeBy`, it opens a new,
+        escalated case instead. The CloudEvents `id` claim and the effect
         commit in one transaction.
       tags:
         - name: consumed
@@ -354,8 +359,10 @@ channels:
       consumer-first). `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` (ADR 0012)
       consumes the held-stock facts `StockHeld`, `StockReleased` and
       `StockDispositioned`: every held unit gets exactly one open case,
-      auto-resolved when the hold ends. Every other type on the topic is
-      ignored by both groups.
+      auto-resolved when the hold ends. The first group also consumes
+      `StagedHoldShortfall` (ADR 0018): one case per held receipt line whose
+      hold asked for more units than were still staged. Every other type on
+      the topic is ignored by both groups.
     publish:
       operationId: consumeInventoryEvents
       summary: Consume count discrepancies, unlocated stock and held-stock facts.
@@ -366,17 +373,48 @@ channels:
         a closing disposition (`RELEASE`, `RETURN_TO_VENDOR`, `SCRAP`) or a
         release auto-resolves it with the outcome in the resolution note,
         while a `REWORK` disposition keeps the unit held and the case open
-        (the arrival is recorded as an occurrence). The CloudEvents `id`
-        claim and the effect commit in one transaction.
+        (the arrival is recorded as an occurrence). A `StagedHoldShortfall`
+        opens or touches the case of its receipt line (`receipt_id` and
+        `line_no`, not the SKU subject). Each shortfall is its own decision
+        (one per hold): on an open case the touch records the latest payload,
+        and after the case is resolved the next shortfall opens a new case. A
+        payload with no receipt id or no positive line number is
+        dead-lettered. The CloudEvents `id` claim and
+        the effect commit in one transaction.
       tags:
         - name: consumed
       message:
         oneOf:
           - $ref: "#/components/messages/DiscrepancyDetected"
           - $ref: "#/components/messages/ItemUnlocated"
+          - $ref: "#/components/messages/StagedHoldShortfall"
           - $ref: "#/components/messages/StockHeld"
           - $ref: "#/components/messages/StockReleased"
           - $ref: "#/components/messages/StockDispositioned"
+
+  warehouse.asrs-control.events:
+    description: |
+      asrs-control's integration topic (ADR 0020). This service consumes
+      `StoragePositionBlocked` and `StoragePositionUnblocked` under a stable
+      consumer group read from env `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP`.
+      Every other type is ignored.
+    publish:
+      operationId: consumeAsrsControlEvents
+      summary: Consume blocked and released storage positions.
+      description: |
+        A `StoragePositionBlocked` opens or touches one case per `block_id`
+        (the producer never publishes the rack position; a re-block takes a
+        new id). A `StoragePositionUnblocked` auto-resolves that case; with no
+        case (it overtook its Blocked, or the block predates this consumer)
+        it opens nothing and is committed past at INFO. A payload without
+        `block_id` is dead-lettered. The CloudEvents `id` claim and the effect
+        commit in one transaction.
+      tags:
+        - name: consumed
+      message:
+        oneOf:
+          - $ref: "#/components/messages/StoragePositionBlocked"
+          - $ref: "#/components/messages/StoragePositionUnblocked"
 
   warehouse.outbound-shipping.events:
     description: |
@@ -410,8 +448,10 @@ components:
         `type` = `com.warehouse.wes.exception-management.exceptioncase.ExceptionOpened`;
         subject and key = the case id. `sla_due_at` is `opened_at` plus the
         policy's `sla_minutes` for the source type. `source_payload` is the
-        frozen copy of the producer's `data` exactly as consumed: it never
-        changes after open and is never re-fetched. `site_id` is null when the
+        frozen copy of the producer's `data` exactly as consumed: the event
+        never changes, and the case's copy never changes after open, except
+        StagedHoldShortfall, whose open case records the latest shortfall's
+        payload (ADR 0018; no event carries that refresh). `site_id` is null when the
         source event carries no site.
       contentType: application/cloudevents+json
       tags:
@@ -514,12 +554,14 @@ components:
       x-no-consumer-reason: "case lifecycle fact; console and ops-agent read cases via REST; no event consumer in v1"
       name: ExceptionEscalated
       title: Exception escalated
-      summary: The SLA clock breached; the ESCALATED flag was set (work continues).
+      summary: The SLA clock breached, or the source reported its anomaly overdue; the ESCALATED flag was set (work continues).
       description: |
         `type` = `com.warehouse.wes.exception-management.exceptioncase.ExceptionEscalated`;
-        subject and key = the case id. Raised once by the bounded SLA sweeper
-        when `now` passes `sla_due_at` while the case is not resolved. The
-        flag never blocks a transition and is not a state (ADR 0002).
+        subject and key = the case id. Raised at most once per case: by the
+        bounded SLA sweeper when `now` passes `sla_due_at` while the case is
+        not resolved, or by an `AcknowledgementDeadlineAtRisk` with `phase:
+        OVERDUE` (ADR 0019; then `sla_due_at` may still lie in the future).
+        The flag never blocks a transition and is not a state (ADR 0002).
       contentType: application/cloudevents+json
       tags:
         - name: exceptioncase
@@ -819,8 +861,16 @@ components:
         `urn:warehouse:network-fulfillment:events:AcknowledgementDeadlineAtRisk:v1`.
         Subject and Kafka key = the network order reference (`networkRef`). A
         reported fact that re-fires on every sweep pass while the order is
-        still NEW past `acknowledgeBy`: repeats touch the open case, never
-        open a second one.
+        still NEW near or past `acknowledgeBy`: repeats touch the open case,
+        never open a second one. `phase` (ADR 0019): `APPROACHING`, an absent
+        phase and any unknown value only open or touch. `OVERDUE` also sets
+        the ESCALATED flag (one `ExceptionEscalated` per case, before the SLA
+        breach if need be); the flag is never cleared, so a later
+        `APPROACHING` does not de-escalate. An `OVERDUE` fact for a key whose
+        latest case was RESOLVED strictly before `acknowledgeBy` opens a new,
+        escalated case (a resolved case never reopens); resolved at or after
+        `acknowledgeBy`, the case is only touched. An `OVERDUE` fact whose
+        `acknowledgeBy` is not an RFC 3339 instant is dead-lettered.
       contentType: application/cloudevents+json
       tags:
         - name: consumed
@@ -1316,6 +1366,117 @@ components:
               bin_id: "A-12-3"
               counted: 47
               system: 50
+
+    StagedHoldShortfall:
+      name: StagedHoldShortfall
+      title: StagedHoldShortfall (consumed, inventory-storage)
+      summary: A receiving hold asked for more units than were still staged; a person decides about the rest.
+      description: |
+        `type` = `com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall`,
+        source `/warehouse/inventory-storage`, dataschema
+        `urn:warehouse:inventory-storage:events:StagedHoldShortfall:v1`.
+        Subject and Kafka key = the SKU. The case is keyed on the held receipt
+        line, `<receipt_id>/<line_no>`, with an empty site (ADR 0018). The
+        producer raises one shortfall per hold, so each is its own decision:
+        a shortfall for an OPEN case touches it and the case records this
+        payload (the latest quantities); a shortfall for a line whose latest
+        case is RESOLVED opens a new case. Unknown fields are ignored.
+      contentType: application/cloudevents+json
+      tags:
+        - name: consumed
+      payload:
+        $ref: "#/components/schemas/StagedHoldShortfallEvent"
+      examples:
+        - name: partlyStowed
+          summary: Two of five held units were still staged; three were already stowed.
+          payload:
+            specversion: "1.0"
+            id: "0b7c4a1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c"
+            source: "/warehouse/inventory-storage"
+            type: "com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall"
+            subject: "SKU-1"
+            time: "2026-08-21T22:00:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:inventory-storage:events:StagedHoldShortfall:v1"
+            data:
+              sku: "SKU-1"
+              owner_ref: "seller-a"
+              reason: "SUSPECT"
+              receipt_id: "R-1"
+              asn_number: "ASN-1"
+              line_no: 2
+              requested_quantity: 5
+              moved_quantity: 2
+              shortfall_quantity: 3
+              held_unit_id: "hu-1"
+              at: "2026-08-21T22:00:00Z"
+
+    StoragePositionBlocked:
+      name: StoragePositionBlocked
+      title: StoragePositionBlocked (consumed, asrs-control)
+      summary: A storage map mismatch took a rack position out of use until an operator releases it.
+      description: |
+        `type` = `com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked`,
+        source `/warehouse/asrs-control`, dataschema
+        `urn:warehouse:asrs-control:events:StoragePositionBlocked:v1`. Subject
+        and Kafka key = the opaque `block_id`, which keys the case (empty site,
+        ADR 0020). Unknown fields are ignored.
+      contentType: application/cloudevents+json
+      tags:
+        - name: consumed
+      payload:
+        $ref: "#/components/schemas/StoragePositionBlockedEvent"
+      examples:
+        - name: positionOccupied
+          summary: The PLC reported POSITION_OCCUPIED for store sj-9c01.
+          payload:
+            specversion: "1.0"
+            id: "71111111-2222-4333-8444-555555555555"
+            source: "/warehouse/asrs-control"
+            type: "com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked"
+            subject: "blk-7f21"
+            time: "2026-11-20T08:08:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:asrs-control:events:StoragePositionBlocked:v1"
+            data:
+              block_id: "blk-7f21"
+              asrs_id: "ASRS1"
+              storage_job_id: "sj-9c01"
+              reason: "POSITION_OCCUPIED"
+              blocked_at: "2026-11-20T08:08:00Z"
+
+    StoragePositionUnblocked:
+      name: StoragePositionUnblocked
+      title: StoragePositionUnblocked (consumed, asrs-control)
+      summary: An operator released a position block; its case auto-resolves.
+      description: |
+        `type` = `com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked`,
+        source `/warehouse/asrs-control`, dataschema
+        `urn:warehouse:asrs-control:events:StoragePositionUnblocked:v1`. Subject
+        and Kafka key = the `block_id`. Auto-resolves the block's case (ADR
+        0020); no case = nothing opened, committed past at INFO.
+      contentType: application/cloudevents+json
+      tags:
+        - name: consumed
+      payload:
+        $ref: "#/components/schemas/StoragePositionUnblockedEvent"
+      examples:
+        - name: released
+          summary: An operator released blk-7f21.
+          payload:
+            specversion: "1.0"
+            id: "81111111-2222-4333-8444-555555555555"
+            source: "/warehouse/asrs-control"
+            type: "com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked"
+            subject: "blk-7f21"
+            time: "2026-11-20T09:00:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:asrs-control:events:StoragePositionUnblocked:v1"
+            data:
+              block_id: "blk-7f21"
+              asrs_id: "ASRS1"
+              unblocked_at: "2026-11-20T09:00:00Z"
+              unblocked_by: "operator-7"
 
     ItemUnlocated:
       name: ItemUnlocated
@@ -1889,6 +2050,9 @@ components:
                 networkRef: { type: string }
                 siteId: { type: string }
                 acknowledgeBy: { type: string, format: date-time }
+                phase:
+                  type: string
+                  description: APPROACHING or OVERDUE (ADR 0019). Absent on events published before the producer added it; absent or unknown = touch only.
                 at: { type: string, format: date-time }
 
     OrphanedHoldCancelledEvent:
@@ -2121,6 +2285,56 @@ components:
                 sku: { type: string }
                 bin_id: { type: string, description: The bin the stock was believed to be in. }
                 quantity: { type: integer, minimum: 1, description: Quantity that could not be accounted for. }
+
+    StoragePositionBlockedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [block_id, asrs_id, storage_job_id, reason, blocked_at]
+              properties:
+                block_id: { type: string, description: Opaque id of the position block (the case subject). Not a rack position. }
+                asrs_id: { type: string }
+                storage_job_id: { type: string, description: The storage job whose PLC report found the mismatch. }
+                reason: { type: string, description: "The PLC reason (POSITION_OCCUPIED, CONTAINER_NOT_AT_POSITION, POSITION_BLOCKED) or JOB_DONE_NOT_APPLICABLE." }
+                blocked_at: { type: string, format: date-time }
+
+    StoragePositionUnblockedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [block_id, asrs_id, unblocked_at]
+              properties:
+                block_id: { type: string, description: The block whose case auto-resolves. }
+                asrs_id: { type: string }
+                unblocked_at: { type: string, format: date-time }
+                unblocked_by: { type: string, description: Who released it; absent when the caller did not say. }
+
+    StagedHoldShortfallEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [sku, reason, receipt_id, asn_number, line_no, requested_quantity, moved_quantity, shortfall_quantity, at]
+              properties:
+                sku: { type: string, description: The SKU of the held line (the subject). }
+                owner_ref: { type: string, description: Owner of the stock; absent for fleet-owned stock. }
+                reason: { type: string, enum: [QC_PENDING, SUSPECT], description: The receiving hold reason. }
+                receipt_id: { type: string, description: The inbound receipt of the held line (first part of the case subject). }
+                asn_number: { type: string, description: The ASN of the receipt. }
+                line_no: { type: integer, minimum: 1, description: The receipt line (second part of the case subject). }
+                requested_quantity: { type: integer, minimum: 1, description: Good units the hold named. }
+                moved_quantity: { type: integer, minimum: 0, description: Units that were still staged and moved into held stock. }
+                shortfall_quantity: { type: integer, minimum: 1, description: Units not held (already stowed or never staged). }
+                held_unit_id: { type: string, description: The held unit the moved units went to; absent when nothing moved. }
+                at: { type: string, format: date-time }
 
     StockHeldEvent:
       allOf:

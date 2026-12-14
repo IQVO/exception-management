@@ -10,7 +10,7 @@ import (
 )
 
 // topicWait delays the consumer group join until every topic the consumer
-// reads exists on the cluster (ADR 0017). kafka-go's group leader assigns NO
+// reads exists on the cluster (ADR 0021). kafka-go's group leader assigns NO
 // partitions for a topic that is missing at join time, and with
 // WatchPartitionChanges off (the default, and this repo's reader) nothing
 // ever triggers the rebalance when the topic later comes into being: the

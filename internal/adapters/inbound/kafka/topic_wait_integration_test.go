@@ -13,7 +13,7 @@ import (
 )
 
 // A consumer group that joins while its topic does not exist yet must pick the
-// topic up once it appears, without a restart (ADR 0017). Two consumers stand
+// topic up once it appears, without a restart (ADR 0021). Two consumers stand
 // for the two NewReader sites of the package: a domain consumer built by
 // newConsumer (the outbound-shipping one; the eleven others differ only in
 // topic and handlers, and a unit test pins that none of them builds a reader

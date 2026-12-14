@@ -28,7 +28,7 @@ helm upgrade --install exception-management charts/exception-management \
 Topics are never created through an admin API: the outbox relay's writer auto-creates
 `warehouse.exception-management.events` (and its `.dlq`) on first write, the fleet convention.
 Consumed topics are the producers' concern; a consumer whose topic does not exist yet waits for it before joining its group
-(INFO `consumed topics do not exist yet`, ADR 0017), picks it up on its own once the producer has written, and never
+(INFO `consumed topics do not exist yet`, ADR 0021), picks it up on its own once the producer has written, and never
 affects readiness.
 
 ## Migrations
