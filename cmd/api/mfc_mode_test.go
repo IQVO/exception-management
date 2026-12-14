@@ -6,10 +6,10 @@ import (
 )
 
 // Legacy unchanged (ADR 0016): with MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE
-// unset the deployment boots exactly as before — the eleven pinned groups
+// unset the deployment boots exactly as before — the twelve pinned groups
 // stay mandatory, the new group is NOT required and no material-flow-control
 // consumer is wanted.
-func TestMFCExceptionsMode_UnsetBootsTheElevenConsumers(t *testing.T) {
+func TestMFCExceptionsMode_UnsetBootsTheTwelveConsumers(t *testing.T) {
 	setMandatoryEnv(t)
 	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE", "")
 	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP", "")
@@ -20,8 +20,8 @@ func TestMFCExceptionsMode_UnsetBootsTheElevenConsumers(t *testing.T) {
 	if cfg.mfcExceptions {
 		t.Fatal("mode unset must keep the consumer off")
 	}
-	if len(cfg.consumerGroups) != 11 || len(consumerGroupEnvs) != 11 {
-		t.Fatalf("groups = %d / %d, want the eleven current ones", len(cfg.consumerGroups), len(consumerGroupEnvs))
+	if len(cfg.consumerGroups) != 12 || len(consumerGroupEnvs) != 12 {
+		t.Fatalf("groups = %d / %d, want the twelve current ones", len(cfg.consumerGroups), len(consumerGroupEnvs))
 	}
 	if got := wcsConsumerCount(cfg); got != 0 {
 		t.Fatalf("wcs consumers = %d, want 0", got)

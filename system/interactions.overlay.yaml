@@ -45,6 +45,7 @@ interactions:
         - { kind: event, ref: com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected, actor: system }
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.ItemUnlocated, actor: system }
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall, actor: system }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked, actor: system }
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockHeld, actor: system }
         - { kind: event, ref: com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad, actor: system }
       purpose: Announce a case opened by a source fact, with its policy severity, queue, SLA due time and the frozen source payload.
@@ -78,6 +79,7 @@ interactions:
         - { kind: event, ref: com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected, actor: system }
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.ItemUnlocated, actor: system }
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall, actor: system }
+        - { kind: event, ref: com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked, actor: system }
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockHeld, actor: system }
         - { kind: event, ref: com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad, actor: system }
       purpose: Analytics copy of ExceptionOpened for the exceptions projector and the reports (ADR 0013).
@@ -290,6 +292,40 @@ interactions:
       criticality: best-effort
       onFailure: outbox-retry
 
+  # --- AutoResolveOnClosingFact raises ExceptionAutoResolved (ADR 0020)
+  - id: auto-resolve-on-closing-fact-publish-exception-auto-resolved
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionEvents
+      effect: write
+      event: { channel: warehouse.exception-management.events, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionAutoResolved }
+    business:
+      capability: exception.auto-resolution
+      process: position-block-settlement
+      useCase: AutoResolveOnClosingFact
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked, actor: system }
+      purpose: Announce that an operator's release of a storage position block closed the block's case.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: auto-resolve-on-closing-fact-publish-exception-auto-resolved-analytics
+    technology: event.publish
+    operation:
+      asset: exception-management/asyncapi
+      id: receiveExceptionAnalytics
+      effect: write
+      event: { channel: warehouse.exception-management.analytics, type: com.warehouse.wes.exception-management.exceptioncase.ExceptionAutoResolved }
+    business:
+      capability: exception.auto-resolution
+      process: position-block-settlement
+      useCase: AutoResolveOnClosingFact
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked, actor: system }
+      purpose: Analytics copy of ExceptionAutoResolved for the exceptions projector and the reports (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
   # --- DeclareExceptionPolicy raises ExceptionPolicyDeclared
   - id: declare-exception-policy-publish-exception-policy-declared
     technology: event.publish
@@ -476,3 +512,18 @@ subscriptions:
       process: problem-solve-intake
       useCases: [ConsumeFact, OpenOrTouchException]
       purpose: Open one problem-solve case per package that missed its load (ADR 0011).
+  - id: consume-asrs-control-position-block
+    operation:
+      asset: asrs-control/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/asrs-control.asyncapi.yaml
+      id: receiveAsrsControlEvents
+      consumerOperation: consumeAsrsControlEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.asrs-control.events
+        types:
+          - com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked
+          - com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked
+    business:
+      capability: exception.case-intake
+      process: position-block-intake
+      useCases: [ConsumeFact, OpenOrTouchException, AutoResolveOnClosingFact]
+      purpose: Open one case per blocked storage position (keyed by block id) and auto-resolve it when an operator releases the block (ADR 0020).

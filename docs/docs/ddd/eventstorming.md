@@ -15,7 +15,7 @@ flows down; one lane per aggregate.
 
 ```mermaid
 flowchart TB
-    subgraph SOURCES["Facts consumed (pink) - 21 types, eleven pinned consumer groups"]
+    subgraph SOURCES["Facts consumed (pink) - 23 types, twelve pinned consumer groups"]
         direction LR
         F1["TaskCPTMissed<br/>(re-fires each sweep)"]
         F2["PackageDiverted"]
@@ -27,6 +27,8 @@ flowchart TB
         F8["DiscrepancyDetected"]
         F9["ItemUnlocated"]
         F18["StagedHoldShortfall<br/>(one case per receipt line)"]
+        F19["StoragePositionBlocked<br/>(one case per block)"]
+        H2["StoragePositionUnblocked<br/>(closes the block's case)"]
         F10["CartonDiscrepancyRaised<br/>(routed by kind)"]
         F11["StockHeld<br/>(one case per held unit)"]
         F12["VisitRejected"]
@@ -42,7 +44,7 @@ flowchart TB
     P1["Policy: one open case per<br/>dedup key - repeat touches"]
     P2["Policy: SLA sweeper<br/>(bounded ticker)"]
     P3["Policy: auto-resolve rule<br/>(data, from ExceptionPolicy)"]
-    P4["Policy: held-stock close<br/>(definitional, no rule)"]
+    P4["Policy: held-stock / block close<br/>(definitional, no rule)"]
 
     subgraph CASELANE["ExceptionCase lane"]
         E1["ExceptionOpened"]
@@ -72,6 +74,8 @@ flowchart TB
     F8 --> P1
     F9 --> P1
     F18 --> P1
+    F19 --> P1
+    H2 --> P4
     F10 --> P1
     F11 --> P1
     F12 --> P1

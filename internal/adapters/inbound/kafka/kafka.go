@@ -1,4 +1,4 @@
-// Package kafka holds this service's INBOUND Kafka consumers: the eleven
+// Package kafka holds this service's INBOUND Kafka consumers: the twelve
 // consumers of .claude/rules/integration-events.md (fulfillment, work
 // planning, network fulfillment, inventory, held stock, returns, carton
 // discrepancies, yard-management, dock-scheduling and outbound shipping —

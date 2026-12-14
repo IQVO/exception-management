@@ -3,7 +3,7 @@ id: context-map
 title: Context map
 sidebar_label: Context map
 sidebar_position: 13
-description: The exception-management context map — ten upstream producers over eleven consumer groups (the inventory topic is read by two), the conformist stance, downstream readers, and the two planned edges.
+description: The exception-management context map — eleven upstream producers over twelve consumer groups (the inventory topic is read by two), the conformist stance, downstream readers, and the two planned edges.
 ---
 
 # Context map
@@ -60,6 +60,7 @@ live REST or MCP call to a sibling at request time, ever.
 | inbound-receiving | `warehouse.inbound-receiving.events` | `receipt.CartonDiscrepancyRaised` | `CARTON_DISCREPANCY_CONSUMER_GROUP` | Live: routed by kind (ADR 0006) |
 | inventory-storage | `warehouse.inventory.events` | `bin.DiscrepancyDetected`, `stock.ItemUnlocated`, `stock.StagedHoldShortfall` (ADR 0018) | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` | Live: promoted by the producer's PR #239 (merged 2026-10-21) |
 | inventory-storage (held stock) | `warehouse.inventory.events` | `stock.StockHeld` (opens), `stock.StockReleased`, `stock.StockDispositioned` (close) | `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` | Live: one case per held unit, auto-resolved on disposition/release; REWORK keeps the case open (ADR 0012, pinned to inventory-storage ADR 0052) |
+| asrs-control | `warehouse.asrs-control.events` | `positionblock.StoragePositionBlocked` (opens), `positionblock.StoragePositionUnblocked` (closes) | `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP` | ADR 0020 |
 | yard-management | `warehouse.yard-management.events` | `yardvisit.VisitRejected`, `trailer.SealExceptionRaised`, `trailer.TrailerDwellExceeded`, `yardcheck.YardCheckClosed` | `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP` | Pinned consumer-first from the producer's contract (ADR 0010); one case per discrepancy of a yard check |
 | dock-scheduling | `warehouse.dock-scheduling.events` | `dockappointment.DockAppointmentNoShow` | `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP` | Pinned consumer-first from the producer's contract (ADR 0010) |
 | outbound-shipping | `warehouse.outbound-shipping.events` | `shippingpackage.PackageMissedLoad` | `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP` | Live: one problem-solve case per missed package (ADR 0011) |

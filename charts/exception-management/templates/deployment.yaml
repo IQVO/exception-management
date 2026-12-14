@@ -84,7 +84,7 @@ spec:
             - name: SHUTDOWN_DRAIN_DELAY
               value: {{ . | quote }}
             {{- end }}
-            # The eleven pinned consumer group ids are mandatory and come
+            # The twelve pinned consumer group ids are mandatory and come
             # from values, never a literal: a stable id is what makes a
             # rescheduled pod resume from its committed offsets
             # (.claude/rules/integration-events.md).
@@ -110,8 +110,10 @@ spec:
               value: {{ .Values.config.dockSchedulingExceptionsConsumerGroup | quote }}
             - name: OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP
               value: {{ .Values.config.outboundShippingExceptionsConsumerGroup | quote }}
+            - name: ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP
+              value: {{ .Values.config.asrsControlExceptionsConsumerGroup | quote }}
             # ADR 0016: the group of the opt-in material-flow-control consumer. Unlike
-            # the eleven above it is NOT required: it is read only when
+            # the twelve above it is NOT required: it is read only when
             # MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE=on, which this chart does not render
             # (the render test forbids *_MODE variables; see the ADR).
             - name: MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP

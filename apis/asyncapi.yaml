@@ -387,6 +387,30 @@ channels:
           - $ref: "#/components/messages/StockReleased"
           - $ref: "#/components/messages/StockDispositioned"
 
+  warehouse.asrs-control.events:
+    description: |
+      asrs-control's integration topic (ADR 0020). This service consumes
+      `StoragePositionBlocked` and `StoragePositionUnblocked` under a stable
+      consumer group read from env `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP`.
+      Every other type is ignored.
+    publish:
+      operationId: consumeAsrsControlEvents
+      summary: Consume blocked and released storage positions.
+      description: |
+        A `StoragePositionBlocked` opens or touches one case per `block_id`
+        (the producer never publishes the rack position; a re-block takes a
+        new id). A `StoragePositionUnblocked` auto-resolves that case; with no
+        case (it overtook its Blocked, or the block predates this consumer)
+        it opens nothing and is committed past at INFO. A payload without
+        `block_id` is dead-lettered. The CloudEvents `id` claim and the effect
+        commit in one transaction.
+      tags:
+        - name: consumed
+      message:
+        oneOf:
+          - $ref: "#/components/messages/StoragePositionBlocked"
+          - $ref: "#/components/messages/StoragePositionUnblocked"
+
   warehouse.outbound-shipping.events:
     description: |
       outbound-shipping's integration topic. This service consumes ONLY
@@ -1377,6 +1401,73 @@ components:
               held_unit_id: "hu-1"
               at: "2026-08-21T22:00:00Z"
 
+    StoragePositionBlocked:
+      name: StoragePositionBlocked
+      title: StoragePositionBlocked (consumed, asrs-control)
+      summary: A storage map mismatch took a rack position out of use until an operator releases it.
+      description: |
+        `type` = `com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked`,
+        source `/warehouse/asrs-control`, dataschema
+        `urn:warehouse:asrs-control:events:StoragePositionBlocked:v1`. Subject
+        and Kafka key = the opaque `block_id`, which keys the case (empty site,
+        ADR 0020). Unknown fields are ignored.
+      contentType: application/cloudevents+json
+      tags:
+        - name: consumed
+      payload:
+        $ref: "#/components/schemas/StoragePositionBlockedEvent"
+      examples:
+        - name: positionOccupied
+          summary: The PLC reported POSITION_OCCUPIED for store sj-9c01.
+          payload:
+            specversion: "1.0"
+            id: "71111111-2222-4333-8444-555555555555"
+            source: "/warehouse/asrs-control"
+            type: "com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked"
+            subject: "blk-7f21"
+            time: "2026-11-20T08:08:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:asrs-control:events:StoragePositionBlocked:v1"
+            data:
+              block_id: "blk-7f21"
+              asrs_id: "ASRS1"
+              storage_job_id: "sj-9c01"
+              reason: "POSITION_OCCUPIED"
+              blocked_at: "2026-11-20T08:08:00Z"
+
+    StoragePositionUnblocked:
+      name: StoragePositionUnblocked
+      title: StoragePositionUnblocked (consumed, asrs-control)
+      summary: An operator released a position block; its case auto-resolves.
+      description: |
+        `type` = `com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked`,
+        source `/warehouse/asrs-control`, dataschema
+        `urn:warehouse:asrs-control:events:StoragePositionUnblocked:v1`. Subject
+        and Kafka key = the `block_id`. Auto-resolves the block's case (ADR
+        0020); no case = nothing opened, committed past at INFO.
+      contentType: application/cloudevents+json
+      tags:
+        - name: consumed
+      payload:
+        $ref: "#/components/schemas/StoragePositionUnblockedEvent"
+      examples:
+        - name: released
+          summary: An operator released blk-7f21.
+          payload:
+            specversion: "1.0"
+            id: "81111111-2222-4333-8444-555555555555"
+            source: "/warehouse/asrs-control"
+            type: "com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked"
+            subject: "blk-7f21"
+            time: "2026-11-20T09:00:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:asrs-control:events:StoragePositionUnblocked:v1"
+            data:
+              block_id: "blk-7f21"
+              asrs_id: "ASRS1"
+              unblocked_at: "2026-11-20T09:00:00Z"
+              unblocked_by: "operator-7"
+
     ItemUnlocated:
       name: ItemUnlocated
       title: ItemUnlocated (consumed, inventory-storage)
@@ -2184,6 +2275,35 @@ components:
                 sku: { type: string }
                 bin_id: { type: string, description: The bin the stock was believed to be in. }
                 quantity: { type: integer, minimum: 1, description: Quantity that could not be accounted for. }
+
+    StoragePositionBlockedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [block_id, asrs_id, storage_job_id, reason, blocked_at]
+              properties:
+                block_id: { type: string, description: Opaque id of the position block (the case subject). Not a rack position. }
+                asrs_id: { type: string }
+                storage_job_id: { type: string, description: The storage job whose PLC report found the mismatch. }
+                reason: { type: string, description: "The PLC reason (POSITION_OCCUPIED, CONTAINER_NOT_AT_POSITION, POSITION_BLOCKED) or JOB_DONE_NOT_APPLICABLE." }
+                blocked_at: { type: string, format: date-time }
+
+    StoragePositionUnblockedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [block_id, asrs_id, unblocked_at]
+              properties:
+                block_id: { type: string, description: The block whose case auto-resolves. }
+                asrs_id: { type: string }
+                unblocked_at: { type: string, format: date-time }
+                unblocked_by: { type: string, description: Who released it; absent when the caller did not say. }
 
     StagedHoldShortfallEvent:
       allOf:

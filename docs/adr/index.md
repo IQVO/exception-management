@@ -32,3 +32,4 @@ section.
 | [0016](/docs/adr/0016-wcs-facts-open-cases) | WCS facts open cases — held containers and failed transport orders from material-flow-control | Accepted (2026-12-04) |
 | [0018](/docs/adr/0018-staged-hold-shortfall-cases) | a receiving-hold shortfall opens a case per receipt line | Accepted (2026-12-13) |
 | [0019](/docs/adr/0019-overdue-acknowledgement-escalates) | an overdue acknowledgement escalates its case; a case resolved before the deadline is superseded by a new one | Accepted (2026-12-13) |
+| [0020](/docs/adr/0020-storage-position-block-cases) | a blocked storage position opens a case keyed by block id; its release auto-resolves it | Accepted (2026-12-13) |

@@ -177,3 +177,13 @@ All reads project the `exception_cases` table directly (the case row IS
 the snapshot — migration 0001 deliberately has no separate read-model
 tables: the case freezes its own evidence, ADR 0003). `internal/application/views`
 holds the wire DTOs; no aggregate type leaks past the application layer.
+
+### `AutoResolveOnClosingFact` (`close_on_fact.go`, ADR 0020)
+
+One consumed closing fact (`StoragePositionUnblocked`) auto-resolves the
+case its subject owns (`StoragePositionBlocked`, block id): the close is
+definitional, the rule id is `<case type>-><closing type>`, and the
+CloudEvents id is claimed in the same transaction. No case = no-match: the
+claim commits, nothing is opened (an Unblocked that overtook its Blocked
+leaves no phantom case; the consumer logs it at INFO). A case already
+resolved is a duplicate.

@@ -48,3 +48,12 @@ func TestStagedHoldShortfallPolicyMigration(t *testing.T) {
 		rows: []string{"('com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall', 1, 'MEDIUM', 'inventory', 60, now())"},
 	})
 }
+
+// TestStoragePositionBlockedPolicyMigration pins the default routing of a
+// blocked rack position (ADR 0020): HIGH / asrs-operations / 30 minutes.
+func TestStoragePositionBlockedPolicyMigration(t *testing.T) {
+	assertPolicyMigration(t, policyMigration{
+		name: "0009_storage_position_blocked_policy",
+		rows: []string{"('com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked', 1, 'HIGH', 'asrs-operations', 30, now())"},
+	})
+}
