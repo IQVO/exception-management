@@ -144,3 +144,60 @@ func TestEscalateIsANoOpAfterEscalationOrOnAResolvedCase(t *testing.T) {
 		t.Errorf("escalate on a resolved case: %v %v", ok, err)
 	}
 }
+
+// Invariant: a source that reports its own anomaly worse than at open
+// escalates the case before its SLA breaches — the flag and one
+// ExceptionEscalated, once per case, never on a resolved case, never
+// cleared by a later, milder fact.
+func TestEscalateOnSourceFactFlagsBeforeTheSLABreach(t *testing.T) {
+	t.Parallel()
+	c := openedCase(t)
+	at := openedAt.Add(time.Minute) // well before the 30-minute SLA
+	if _, err := c.EscalateOnSourceFact(time.Time{}); !errors.Is(err, ErrNoTimestamp) {
+		t.Fatalf("zero time: %v, want ErrNoTimestamp", err)
+	}
+	ok, err := c.EscalateOnSourceFact(at)
+	if err != nil || !ok || !c.Escalated() {
+		t.Fatalf("escalate on source fact: ok=%v err=%v escalated=%v", ok, err, c.Escalated())
+	}
+	if c.Version() != 2 {
+		t.Errorf("version = %d, want 2", c.Version())
+	}
+	events := c.DomainEvents()
+	esc, isEsc := events[len(events)-1].(ExceptionEscalated)
+	if len(events) != 2 || !isEsc || !esc.At.Equal(at) || !esc.SLADueAt.Equal(c.SLADueAt()) || esc.Version != 2 {
+		t.Fatalf("events = %#v, want opened + one escalated at %v", events, at)
+	}
+	trail := c.AuditTrail()
+	if last := trail[len(trail)-1]; last.Action != ActionEscalated || !last.At.Equal(at) {
+		t.Errorf("audit = %#v, want one ESCALATED entry", last)
+	}
+}
+
+// Invariant: a source escalation happens once; neither a second one nor
+// the SLA sweep escalates again, a later touch keeps the flag, and a
+// resolved case never escalates.
+func TestEscalateOnSourceFactIsOnceAndNeverOnAResolvedCase(t *testing.T) {
+	t.Parallel()
+	c := openedCase(t)
+	at := openedAt.Add(time.Minute)
+	if ok, err := c.EscalateOnSourceFact(at); err != nil || !ok {
+		t.Fatalf("escalate: %v %v", ok, err)
+	}
+	if ok, err := c.EscalateOnSourceFact(at.Add(time.Minute)); err != nil || ok || c.Version() != 2 {
+		t.Errorf("second escalation must be a no-op: ok=%v err=%v version=%d", ok, err, c.Version())
+	}
+	if ok, err := c.Escalate(c.SLADueAt()); err != nil || ok {
+		t.Errorf("the SLA sweep must not escalate twice: ok=%v err=%v", ok, err)
+	}
+	if err := c.Touch(at.Add(2 * time.Minute)); err != nil || !c.Escalated() {
+		t.Errorf("a later touch must keep the flag: err=%v escalated=%v", err, c.Escalated())
+	}
+	resolved := openedCase(t)
+	if err := resolved.Resolve("NO_ACTION_NEEDED", "SYSTEM_GLITCH", "", operator(t), at); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := resolved.EscalateOnSourceFact(at.Add(time.Minute)); err != nil || ok || resolved.Escalated() {
+		t.Errorf("a resolved case never escalates: ok=%v err=%v", ok, err)
+	}
+}

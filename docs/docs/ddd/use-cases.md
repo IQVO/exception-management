@@ -34,6 +34,13 @@ appointment no-show, a missed load) becomes either:
   `lastSeenAt` advanced, one TOUCHED audit entry, no event.
 - **Touch on a resolved case** — a fact arriving after RESOLUTION still
   counts (occurrence + 1) but NEVER reopens the case.
+- **Escalating fact** (ADR 0019) — an `AcknowledgementDeadlineAtRisk` with
+  `phase: OVERDUE` also sets the escalated flag and raises
+  `ExceptionEscalated`, once per case, saved as its own version in the same
+  transaction. If the latest case was resolved strictly before the fact's
+  `acknowledgeBy`, a NEW case opens (already escalated) beside it; resolved
+  at or after it, the resolved case is only touched. `APPROACHING`, an
+  absent or unknown phase never escalate and never clear the flag.
 
 The CloudEvents `id` is claimed in the same transaction as the effect; a
 replayed id is a no-op that still commits the offset. A source type with no
@@ -64,7 +71,7 @@ policy of its source type carries an auto-resolve rule:
 A bounded ticker (default once a minute, `SLA_SWEEP_INTERVAL`) passes `now`
 to the pure `BreachesAt`: every open case past its `slaDueAt` that has not
 been flagged gets the escalated flag and raises `ExceptionEscalated`
-exactly once. The sweeper reports facts; it never blocks work.
+exactly once (a case a source already escalated, ADR 0019, is skipped). The sweeper reports facts; it never blocks work.
 
 ### 4. `OpenCartonDiscrepancy` (`carton_discrepancy.go`)
 

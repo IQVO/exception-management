@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/claudioed/exception-management/internal/application/ports"
 	"github.com/claudioed/exception-management/internal/domain/exceptioncase"
@@ -27,6 +28,18 @@ type Fact struct {
 	// case (carton-discrepancy routing: one source type, several policies).
 	// Empty = SourceType.
 	PolicyType string
+	// Escalation, when set, says the source reports the anomaly worse
+	// than at open (ADR 0019); nil = a plain occurrence.
+	Escalation *SourceEscalation
+}
+
+// SourceEscalation marks a fact whose producer reports its anomaly as
+// escalated: the case it opens or touches gets the ESCALATED flag. Deadline
+// is the instant the source missed; a case RESOLVED before it was closed
+// while the risk was only approaching, so the fact opens a new case
+// instead of touching the resolved one (ADR 0019).
+type SourceEscalation struct {
+	Deadline time.Time
 }
 
 // OpenOrTouchException is the consumer-driven entry point: the dedup decision
@@ -86,12 +99,14 @@ func (uc *OpenOrTouchException) decide(ctx context.Context, fact Fact) (*excepti
 	}
 	var c *exceptioncase.Case
 	outcome := openedCase
-	if latest == nil {
+	switch {
+	case latest == nil:
 		c, err = exceptioncase.Open(in)
-	} else {
-		if latest.SourceEventID() == fact.SourceEventID {
-			return latest, replayedCase, nil // replay of the opening event: idempotent no-op
-		}
+	case latest.SourceEventID() == fact.SourceEventID:
+		return latest, replayedCase, nil // replay of the opening event: idempotent no-op
+	case fact.supersedes(latest):
+		c, err = exceptioncase.Open(in) // a new case beside the early-resolved one
+	default:
 		outcome = touchedCase
 		c, err = exceptioncase.OpenOrTouch(latest, in)
 	}
@@ -102,12 +117,41 @@ func (uc *OpenOrTouchException) decide(ctx context.Context, fact Fact) (*excepti
 		if err := uc.Cases.Save(ctx, c); err != nil {
 			return err
 		}
+		if err := uc.escalate(ctx, c, fact, now); err != nil {
+			return err
+		}
 		return uc.Events.PublishCaseEvents(ctx, c.DomainEvents()...)
 	})
 	if err != nil {
 		return nil, 0, err
 	}
 	return c, outcome, nil
+}
+
+// escalate applies an escalating fact (ADR 0019) as its own transition,
+// saved in the same unit of work as the open or touch: each accepted
+// transition bumps the version by exactly one, and the store's guard
+// accepts one bump per save.
+func (uc *OpenOrTouchException) escalate(ctx context.Context, c *exceptioncase.Case, fact Fact, now time.Time) error {
+	if fact.Escalation == nil {
+		return nil
+	}
+	escalated, err := c.EscalateOnSourceFact(now)
+	if err != nil || !escalated {
+		return err
+	}
+	return uc.Cases.Save(ctx, c)
+}
+
+// supersedes reports whether an escalating fact opens a new case instead
+// of touching latest: only when latest was RESOLVED strictly before the
+// deadline the source then missed (ADR 0019). A case resolved at or after
+// the deadline was closed knowing it was overdue, so the producer's
+// level-triggered re-fire only touches it.
+func (f Fact) supersedes(latest *exceptioncase.Case) bool {
+	return f.Escalation != nil &&
+		latest.Status() == exceptioncase.StatusResolved &&
+		latest.ResolvedAt().Before(f.Escalation.Deadline)
 }
 
 // policyType is the source type the policy is looked up under.

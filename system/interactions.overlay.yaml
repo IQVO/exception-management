@@ -369,7 +369,7 @@ subscriptions:
       capability: exception.case-intake
       process: problem-solve-intake
       useCases: [ConsumeFact, OpenOrTouchException]
-      purpose: Open a case, or touch the open one, for a network order whose acknowledgement deadline is at risk or whose orphaned hold was cancelled.
+      purpose: Open a case, or touch the open one, for a network order whose acknowledgement deadline is at risk or whose orphaned hold was cancelled; an OVERDUE phase escalates the case (ADR 0019).
   - id: consume-order-management-repromise
     operation:
       asset: order-management/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/order-management.asyncapi.yaml

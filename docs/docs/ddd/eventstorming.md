@@ -21,7 +21,7 @@ flowchart TB
         F2["PackageDiverted"]
         F3["WeightDiscrepancyDetected"]
         F4["BacklogThresholdBreached"]
-        F5["AcknowledgementDeadlineAtRisk"]
+        F5["AcknowledgementDeadlineAtRisk<br/>(OVERDUE escalates)"]
         F6["OrphanedHoldCancelled"]
         F7["UnexpectedReturnReceived"]
         F8["DiscrepancyDetected"]

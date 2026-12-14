@@ -205,7 +205,10 @@ channels:
       description: |
         Both events re-fire on every sweep pass for as long as the condition
         holds: a repeat touches the open case (occurrence + 1, `lastSeenAt`),
-        never opens a second one. The CloudEvents `id` claim and the effect
+        never opens a second one. An `AcknowledgementDeadlineAtRisk` with
+        `phase: OVERDUE` also escalates the case at once (ADR 0019); when the
+        latest case was resolved before `acknowledgeBy`, it opens a new,
+        escalated case instead. The CloudEvents `id` claim and the effect
         commit in one transaction.
       tags:
         - name: consumed
@@ -520,12 +523,14 @@ components:
       x-no-consumer-reason: "case lifecycle fact; console and ops-agent read cases via REST; no event consumer in v1"
       name: ExceptionEscalated
       title: Exception escalated
-      summary: The SLA clock breached; the ESCALATED flag was set (work continues).
+      summary: The SLA clock breached, or the source reported its anomaly overdue; the ESCALATED flag was set (work continues).
       description: |
         `type` = `com.warehouse.wes.exception-management.exceptioncase.ExceptionEscalated`;
-        subject and key = the case id. Raised once by the bounded SLA sweeper
-        when `now` passes `sla_due_at` while the case is not resolved. The
-        flag never blocks a transition and is not a state (ADR 0002).
+        subject and key = the case id. Raised at most once per case: by the
+        bounded SLA sweeper when `now` passes `sla_due_at` while the case is
+        not resolved, or by an `AcknowledgementDeadlineAtRisk` with `phase:
+        OVERDUE` (ADR 0019; then `sla_due_at` may still lie in the future).
+        The flag never blocks a transition and is not a state (ADR 0002).
       contentType: application/cloudevents+json
       tags:
         - name: exceptioncase
@@ -825,8 +830,16 @@ components:
         `urn:warehouse:network-fulfillment:events:AcknowledgementDeadlineAtRisk:v1`.
         Subject and Kafka key = the network order reference (`networkRef`). A
         reported fact that re-fires on every sweep pass while the order is
-        still NEW past `acknowledgeBy`: repeats touch the open case, never
-        open a second one.
+        still NEW near or past `acknowledgeBy`: repeats touch the open case,
+        never open a second one. `phase` (ADR 0019): `APPROACHING`, an absent
+        phase and any unknown value only open or touch. `OVERDUE` also sets
+        the ESCALATED flag (one `ExceptionEscalated` per case, before the SLA
+        breach if need be); the flag is never cleared, so a later
+        `APPROACHING` does not de-escalate. An `OVERDUE` fact for a key whose
+        latest case was RESOLVED strictly before `acknowledgeBy` opens a new,
+        escalated case (a resolved case never reopens); resolved at or after
+        `acknowledgeBy`, the case is only touched. An `OVERDUE` fact whose
+        `acknowledgeBy` is not an RFC 3339 instant is dead-lettered.
       contentType: application/cloudevents+json
       tags:
         - name: consumed
@@ -1936,6 +1949,9 @@ components:
                 networkRef: { type: string }
                 siteId: { type: string }
                 acknowledgeBy: { type: string, format: date-time }
+                phase:
+                  type: string
+                  description: APPROACHING or OVERDUE (ADR 0019). Absent on events published before the producer added it; absent or unknown = touch only.
                 at: { type: string, format: date-time }
 
     OrphanedHoldCancelledEvent:

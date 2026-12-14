@@ -81,7 +81,7 @@ standard page). Record this repo's own envelope decisions as ADRs under
 | --- | --- | --- | --- |
 | `com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed` | `warehouse.fulfillment.events` | fulfillment-execution | yes |
 | `com.warehouse.wes.work-planning.workpool.BacklogThresholdBreached` | `warehouse.work-planning.events` | wes-work-planning | yes |
-| `com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk` | `warehouse.network-fulfillment.events` | network-fulfillment | yes |
+| `com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk` | `warehouse.network-fulfillment.events` | network-fulfillment | yes; `phase: OVERDUE` escalates (ADR 0019) |
 | `com.warehouse.wes.network-fulfillment.networkorder.OrphanedHoldCancelled` | `warehouse.network-fulfillment.events` | network-fulfillment | yes |
 | `com.warehouse.wes.order-management.order.OrderRepromised` | `warehouse.order-management.events` | order-management (correlation for auto-resolve only) | yes |
 | `com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived` | `warehouse.returns-processing.events` | returns-processing | wave 3 |

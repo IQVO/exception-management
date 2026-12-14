@@ -125,11 +125,33 @@ func (c *Case) Escalate(at time.Time) (bool, error) {
 	if !c.BreachesAt(at) {
 		return false, ErrNotBreached
 	}
+	c.flagEscalated(at)
+	return true, nil
+}
+
+// EscalateOnSourceFact sets the ESCALATED flag because the source itself
+// reported the anomaly worse than at open (ADR 0019: an acknowledgement
+// that went OVERDUE), whatever the SLA clock says. Like Escalate it raises
+// ExceptionEscalated at most once per case and never changes the status; a
+// no-op (false, nil) on an already-escalated or resolved case. The flag is
+// never cleared, so a later, milder fact cannot de-escalate the case.
+func (c *Case) EscalateOnSourceFact(at time.Time) (bool, error) {
+	if at.IsZero() {
+		return false, ErrNoTimestamp
+	}
+	if c.status == StatusResolved || c.escalated {
+		return false, nil
+	}
+	c.flagEscalated(at)
+	return true, nil
+}
+
+// flagEscalated is the one escalation write: flag, version, audit, event.
+func (c *Case) flagEscalated(at time.Time) {
 	c.escalated = true
 	c.version++
 	c.record(ActionEscalated, shared.System(), at.UTC())
 	c.raise(ExceptionEscalated{Header: c.header(at), SLADueAt: c.SLADueAt()})
-	return true, nil
 }
 
 // AutoResolve closes the case the way a declarative policy rule does
