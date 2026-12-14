@@ -13,7 +13,10 @@ package kafka_test
 // examples.
 
 import (
+	"fmt"
 	"testing"
+
+	ce "github.com/cloudevents/sdk-go/v2/event"
 
 	"github.com/claudioed/exception-management/internal/adapters/inbound/kafka"
 )
@@ -23,6 +26,12 @@ import (
 var inventoryKeys = map[string]factKey{
 	kafka.TypeDiscrepancyDetected: keyBy("bin_id", ""),
 	kafka.TypeItemUnlocated:       keyBy("stock_unit_id", ""),
+	kafka.TypeStagedHoldShortfall: {
+		subject: func(data map[string]any, _ ce.Event) string {
+			return dataString(data, "receipt_id") + "/" + fmt.Sprint(data["line_no"])
+		},
+		site: func(map[string]any) string { return "" },
+	},
 }
 
 // E1: the topic the reader subscribes to is documented by the producer's

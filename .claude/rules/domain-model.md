@@ -10,7 +10,7 @@ paths:
 ## Ubiquitous Language (use these exact names)
 
 - **ExceptionCase (case)** — one owned anomaly with a lifecycle; exactly one open case per dedup key.
-- **Source fact** — the producer's event that opened or touched the case; its payload is frozen on the case.
+- **Source fact** — the producer's event that opened or touched the case; its payload is frozen on the case, except StagedHoldShortfall, whose open case records the latest shortfall's payload (ADR 0018).
 - **Dedup key** — (source type, source subject, site); a repeated fact touches the open case instead of opening another.
 - **Occurrence** — one arrival of the source fact; the case counts them and keeps `lastSeenAt`.
 - **Queue / severity** — triage outcome, from the policy or an operator.

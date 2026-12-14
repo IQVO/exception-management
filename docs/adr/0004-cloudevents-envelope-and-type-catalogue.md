@@ -83,6 +83,9 @@ Payload rules:
 | `com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived` | `warehouse.returns-processing.events` | `RETURNS_EXCEPTIONS_CONSUMER_GROUP` | pinned consumer-first (producer ships in wave 3) |
 | `com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` | pending the producer's promotion PR (analytics-only today) |
 | `com.warehouse.wms.inventory-storage.stock.ItemUnlocated` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` | pending the producer's promotion PR (analytics-only today) |
+| `com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` | live (ADR 0018) |
+| `com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked` | `warehouse.asrs-control.events` | `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP` | live (ADR 0020) |
+| `com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked` | `warehouse.asrs-control.events` | `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP` | live (ADR 0020; closes the block's case) |
 
 Planned, not built (analytics-topic only today, no consumer yet):
 workforce-management `PathUnderstaffed`, network-inventory-planning
@@ -106,4 +109,4 @@ from the producers' own contracts in `apis/asyncapi.yaml` and never imported.
 ## Addendum 2026-11-13: current state
 
 The analytics mirror is built, not "a later build step": the relay writes every published fact to `warehouse.exception-management.analytics` as well (`internal/adapters/outbound/kafka/encoder.go:24-29,79`), and `cmd/exceptions-projector` consumes it (`internal/adapters/inbound/kafka/analytics_consumer.go`; the seven `*Analytics` messages and `receiveExceptionAnalytics` in `apis/asyncapi.yaml:129-130`).
-The Consumed table above is the original set of ten types. `apis/asyncapi.yaml` declares 20 consumed types today, adding those of ADR 0006, 0010, 0011 and 0012; the "pending the producer's promotion PR" rows are on the producers' integration topics (fulfillment-execution `apis/asyncapi.yaml:58,70-71`; inventory-storage `apis/asyncapi.yaml:170-172,205-206`).
+The Consumed table above is the original set of ten types. `apis/asyncapi.yaml` declared 20 consumed types on that date, adding those of ADR 0006, 0010, 0011 and 0012; the "pending the producer's promotion PR" rows are on the producers' integration topics (fulfillment-execution `apis/asyncapi.yaml:58,70-71`; inventory-storage `apis/asyncapi.yaml:170-172,205-206`). Updated 2026-12-13: `apis/asyncapi.yaml` now declares 25 consumed types from twelve sibling contexts (21 case sources; the held-stock and position-block closing facts `StockReleased`, `StockDispositioned`, `StoragePositionUnblocked`; `OrderRepromised` for correlation), read by twelve consumers under their pinned groups plus the opt-in material-flow-control consumer (ADR 0016) — ADR 0018 added `StagedHoldShortfall`, ADR 0020 asrs-control's `StoragePositionBlocked` and `StoragePositionUnblocked`.

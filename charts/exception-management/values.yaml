@@ -112,7 +112,7 @@ config:
   # SHUTDOWN_DRAIN_DELAY: wait after /readyz flips before closing the
   # listener. Empty = not rendered; the binary defaults to 5s.
   shutdownDrainDelay: ""
-  # The STABLE consumer group ids of the eleven consumers (MANDATORY: the
+  # The STABLE consumer group ids of the twelve consumers (MANDATORY: the
   # binary exits at boot without them, and the chart refuses to render with
   # an empty one). They are fixed names, not derived from the pod, so a
   # rescheduled pod resumes from its committed offsets. Do not rename them
@@ -129,6 +129,7 @@ config:
   yardManagementExceptionsConsumerGroup: "exception-management-yard-management"   # YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP (warehouse.yard-management.events)
   dockSchedulingExceptionsConsumerGroup: "exception-management-dock-scheduling"   # DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP (warehouse.dock-scheduling.events)
   outboundShippingExceptionsConsumerGroup: "exception-management-outbound-shipping"  # OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP (warehouse.outbound-shipping.events)
+  asrsControlExceptionsConsumerGroup: "exception-management-asrs-control"          # ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP (warehouse.asrs-control.events, ADR 0020)
   # ADR 0016: group of the opt-in material-flow-control consumer
   # (MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP, warehouse.material-flow-control.events).
   # Not required; read only when MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE=on (not rendered by this chart).

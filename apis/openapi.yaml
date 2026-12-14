@@ -182,7 +182,7 @@ paths:
       operationId: getException
       summary: Get an exception case
       description: |
-        Returns the case with its frozen source payload, its SLA clock, its
+        Returns the case with its frozen source payload (except StagedHoldShortfall, whose open case records the latest shortfall's payload (ADR 0018)), its SLA clock, its
         occurrence count, its assignee and resolution once they exist, and the
         audit trail (one entry per transition, each with its actor).
       tags: [Exceptions]
@@ -933,10 +933,10 @@ components:
         openedAt: { type: string, format: date-time }
         lastSeenAt: { type: string, format: date-time, description: The arrival time of the most recent occurrence. }
         slaDueAt: { type: string, format: date-time, description: "openedAt + the policy's slaMinutes at open." }
-        sourceEventId: { type: string, description: The CloudEvents id of the source fact that opened the case. }
+        sourceEventId: { type: string, description: "The CloudEvents id of the source fact that opened the case. It keeps naming the opening event even when a StagedHoldShortfall case's sourcePayload was refreshed by a later shortfall (ADR 0018)." }
         sourcePayload:
           type: object
-          description: The frozen copy of the source fact's data; never changes after open.
+          description: "The frozen copy of the source fact's data; never changes after open, except StagedHoldShortfall, whose open case records the latest shortfall's payload (ADR 0018). sourceEventId still names the opening event after such a refresh."
         auditTrail:
           type: array
           description: One entry per transition, in order; every entry records its actor.
