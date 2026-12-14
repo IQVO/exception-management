@@ -64,6 +64,7 @@ func (r *CaseRepo) Save(ctx context.Context, c *exceptioncase.Case) error {
 			escalated = excluded.escalated,
 			occurrence = excluded.occurrence,
 			last_seen_at = excluded.last_seen_at,
+			source_payload = excluded.source_payload,
 			resolution_code = excluded.resolution_code,
 			root_cause = excluded.root_cause,
 			note = excluded.note,

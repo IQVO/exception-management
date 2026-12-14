@@ -1,6 +1,7 @@
 package exceptioncase
 
 import (
+	"bytes"
 	"time"
 
 	"github.com/claudioed/exception-management/internal/domain/shared"
@@ -17,6 +18,25 @@ func (c *Case) Touch(at time.Time) error {
 	c.lastSeenAt = at.UTC()
 	c.version++
 	c.record(ActionTouched, shared.System(), c.lastSeenAt)
+	return nil
+}
+
+// TouchWithPayload is Touch for a source whose every emission is its own
+// decision (ADR 0018): the same transition also records the arriving
+// payload, so the case shows the latest source fact instead of only the
+// first. A resolved case keeps the payload it was resolved with (the
+// occurrence still counts). An empty payload is refused before anything
+// changes.
+func (c *Case) TouchWithPayload(at time.Time, payload []byte) error {
+	if len(payload) == 0 {
+		return ErrEmptySourcePayload
+	}
+	if err := c.Touch(at); err != nil {
+		return err
+	}
+	if c.status != StatusResolved {
+		c.sourcePayload = bytes.Clone(payload)
+	}
 	return nil
 }
 

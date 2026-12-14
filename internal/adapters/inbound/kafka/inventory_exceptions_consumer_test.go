@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/claudioed/exception-management/internal/adapters/inbound/kafka"
@@ -99,4 +100,41 @@ func shortfallCase(t *testing.T, w *consumeWorld, line string) *exceptioncase.Ca
 		t.Fatalf("no case for shortfall line %s: %v", line, err)
 	}
 	return c
+}
+
+// TestInventoryExceptionsHandlers_EachShortfallIsItsOwnDecision: the
+// producer raises one StagedHoldShortfall per hold, so a line held twice
+// yields two facts. On the OPEN case the second touches it and the case
+// records the latest quantity; once the case is RESOLVED, the next
+// shortfall of the line opens a new case instead of being swallowed.
+func TestInventoryExceptionsHandlers_EachShortfallIsItsOwnDecision(t *testing.T) {
+	w := newConsumeWorld(t, kafka.TypeStagedHoldShortfall)
+	handle := kafka.InventoryExceptionsHandlers(w.consume, slog.Default())[kafka.TypeStagedHoldShortfall]
+	ctx := context.Background()
+	shortfall := func(id string, qty int) {
+		t.Helper()
+		e := producerEvent(t, id, "/warehouse/inventory-storage", kafka.TypeStagedHoldShortfall, "SKU-1",
+			`{"sku":"SKU-1","reason":"QC_PENDING","receipt_id":"R-9","asn_number":"ASN-9","line_no":1,"requested_quantity":9,"moved_quantity":0,"shortfall_quantity":`+
+				strconv.Itoa(qty)+`,"at":"2026-08-21T22:00:00Z"}`)
+		if err := handle(ctx, e); err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+	}
+	shortfall("s-1", 3)
+	shortfall("s-2", 7)
+	c := shortfallCase(t, w, "R-9/1")
+	if c.Occurrence() != 2 || !strings.Contains(string(c.SourcePayload()), `"shortfall_quantity":7`) {
+		t.Fatalf("open case: occurrence=%d payload=%s, want 2 and the latest quantity", c.Occurrence(), c.SourcePayload())
+	}
+	if err := c.Resolve("WORK_COMPLETED", "OPERATOR_UNAVAILABLE", "", shared.Actor{Kind: shared.ActorOperator, Name: "op"}, w.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.cases.Save(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	shortfall("s-3", 4)
+	next := shortfallCase(t, w, "R-9/1")
+	if next.ID() == c.ID() || next.Status() != exceptioncase.StatusOpen || next.Occurrence() != 1 {
+		t.Fatalf("after resolution: case %s status=%s occurrence=%d, want a new OPEN case", next.ID(), next.Status(), next.Occurrence())
+	}
 }

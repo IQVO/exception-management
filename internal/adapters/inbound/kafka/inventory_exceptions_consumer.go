@@ -88,6 +88,8 @@ func InventoryExceptionsHandlers(consume *usecases.ConsumeFact, logger *slog.Log
 			if err != nil {
 				return err
 			}
+			// One shortfall per hold: each is its own decision (ADR 0018).
+			f.SupersedeResolved, f.RefreshPayload = true, true
 			return apply(ctx, logger, e, func() (usecases.Outcome, error) {
 				return consume.Execute(ctx, f)
 			})

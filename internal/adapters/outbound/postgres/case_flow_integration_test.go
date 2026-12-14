@@ -252,3 +252,39 @@ func TestPositionBlockLifecycle(t *testing.T) {
 		t.Fatal("re-block no case")
 	}
 }
+
+// A separate-decision fact (ADR 0018) records its payload on the touch,
+// and after the case is resolved opens a new case: the upsert writes the
+// refreshed source_payload, and the partial unique index accepts the new
+// open case beside the resolved one.
+func TestSeparateDecisionRefreshesThePayloadAndSupersedesTheResolvedCase(t *testing.T) {
+	r := newFlowRig(t)
+	decision := func(id, payload string) usecases.Fact {
+		f := r.fact(id, nil, ackRiskType, "R-1/2", "")
+		f.Payload = []byte(payload)
+		f.SupersedeResolved, f.RefreshPayload = true, true
+		return f
+	}
+	r.exec(t, decision("s-1", `{"shortfall_quantity":3}`))
+	r.exec(t, decision("s-2", `{"shortfall_quantity":7}`))
+	if n := r.q(t, `SELECT count(*) FROM exception_cases WHERE source_subject='R-1/2' AND occurrence=2 AND source_payload->>'shortfall_quantity'='7'`); n != 1 {
+		t.Fatalf("touched case with the latest payload = %d, want 1", n)
+	}
+	c, err := r.repo.FindOpenByDedupKey(context.Background(), shared.DedupKey{SourceType: ackRiskType, SourceSubject: "R-1/2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Resolve("WORK_COMPLETED", "OPERATOR_UNAVAILABLE", "", shared.Actor{Kind: shared.ActorOperator, Name: "op"}, *r.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.repo.Save(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	r.exec(t, decision("s-3", `{"shortfall_quantity":4}`))
+	if n := r.cases(t, "R-1/2"); n != 2 {
+		t.Fatalf("cases = %d, want the resolved one and a new one", n)
+	}
+	if n := r.q(t, `SELECT count(*) FROM exception_cases WHERE source_subject='R-1/2' AND status<>'RESOLVED' AND source_payload->>'shortfall_quantity'='4'`); n != 1 {
+		t.Fatalf("new open case = %d, want 1", n)
+	}
+}

@@ -34,6 +34,10 @@ appointment no-show, a missed load) becomes either:
   `lastSeenAt` advanced, one TOUCHED audit entry, no event.
 - **Touch on a resolved case** — a fact arriving after RESOLUTION still
   counts (occurrence + 1) but NEVER reopens the case.
+- **Separate decision** (ADR 0018) — a `StagedHoldShortfall` is one decision
+  per hold: its touch of an open case records the arriving payload (the
+  latest quantities), and when the line's latest case is RESOLVED it opens a
+  new case instead of touching the resolved one.
 - **Escalating fact** (ADR 0019) — an `AcknowledgementDeadlineAtRisk` with
   `phase: OVERDUE` also sets the escalated flag and raises
   `ExceptionEscalated`, once per case, saved as its own version in the same

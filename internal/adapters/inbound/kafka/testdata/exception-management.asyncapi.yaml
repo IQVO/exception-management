@@ -373,8 +373,11 @@ channels:
         while a `REWORK` disposition keeps the unit held and the case open
         (the arrival is recorded as an occurrence). A `StagedHoldShortfall`
         opens or touches the case of its receipt line (`receipt_id` and
-        `line_no`, not the SKU subject); a payload with no receipt id or no
-        positive line number is dead-lettered. The CloudEvents `id` claim and
+        `line_no`, not the SKU subject). Each shortfall is its own decision
+        (one per hold): on an open case the touch records the latest payload,
+        and after the case is resolved the next shortfall opens a new case. A
+        payload with no receipt id or no positive line number is
+        dead-lettered. The CloudEvents `id` claim and
         the effect commit in one transaction.
       tags:
         - name: consumed
@@ -1369,8 +1372,11 @@ components:
         source `/warehouse/inventory-storage`, dataschema
         `urn:warehouse:inventory-storage:events:StagedHoldShortfall:v1`.
         Subject and Kafka key = the SKU. The case is keyed on the held receipt
-        line, `<receipt_id>/<line_no>`, with an empty site (ADR 0018); the
-        payload is frozen on the case. Unknown fields are ignored.
+        line, `<receipt_id>/<line_no>`, with an empty site (ADR 0018). The
+        producer raises one shortfall per hold, so each is its own decision:
+        a shortfall for an OPEN case touches it and the case records this
+        payload (the latest quantities); a shortfall for a line whose latest
+        case is RESOLVED opens a new case. Unknown fields are ignored.
       contentType: application/cloudevents+json
       tags:
         - name: consumed

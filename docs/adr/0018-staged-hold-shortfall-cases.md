@@ -25,8 +25,19 @@ shortfall_quantity, at`; `owner_ref` and `held_unit_id` are optional.
    no new group) routes the type to the shared open-or-touch use case.
 2. The dedup key is (type, `<receipt_id>/<line_no>`, empty site). A shortfall
    belongs to the held receipt line, not to the SKU: one SKU can fall short
-   on several lines, and each is one decision. A repeated shortfall of the
-   same line touches the open case.
+   on several lines. The producer raises one shortfall PER HOLD, and a line
+   can be held several times with different quantities, so every shortfall
+   is its own decision. The payload has no per-hold identity that is always
+   present (`held_unit_id` is absent when nothing moved), so the key stays
+   per line, and:
+   - a shortfall for a line whose case is OPEN touches it (occurrence + 1)
+     and the case records that shortfall's payload, so the operator sees the
+     latest quantities, not only the first. This is the one source type whose
+     touch refreshes the recorded payload; every other type keeps the payload
+     frozen at open (ADR 0002);
+   - a shortfall for a line whose latest case is RESOLVED opens a NEW case
+     beside it (the supersede mechanism of ADR 0019, here unconditional): a
+     resolved case never reopens and never swallows a new decision.
 3. A payload with no `receipt_id` or no positive `line_no` cannot be keyed:
    it is poison and goes to `warehouse.inventory.events.dlq`. Unknown fields
    are ignored.
@@ -37,5 +48,9 @@ shortfall_quantity, at`; `owner_ref` and `held_unit_id` are optional.
 
 - inventory-storage can drop the type's `x-no-consumer-reason` once this
   merges.
-- A shortfall of a line whose case was already resolved touches the resolved
-  case (ADR 0002: a resolved case is terminal and never reopens).
+- A line held again after its shortfall case was resolved gets a new case;
+  the resolved one keeps its payload and resolution.
+- While a case is open, its payload shows the LAST shortfall; earlier
+  quantities are in the occurrence count and the audit trail's TOUCHED
+  entries, not in the payload. A redelivered CloudEvents id is still a
+  no-op (processed_events).

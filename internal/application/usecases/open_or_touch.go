@@ -31,6 +31,13 @@ type Fact struct {
 	// Escalation, when set, says the source reports the anomaly worse
 	// than at open (ADR 0019); nil = a plain occurrence.
 	Escalation *SourceEscalation
+	// SupersedeResolved marks a source whose every emission is its own
+	// decision (ADR 0018): when the key's latest case is RESOLVED the fact
+	// opens a new case instead of touching the resolved one.
+	SupersedeResolved bool
+	// RefreshPayload makes a touch of an open case record this fact's
+	// payload (the latest source fact) instead of keeping the first.
+	RefreshPayload bool
 }
 
 // SourceEscalation marks a fact whose producer reports its anomaly as
@@ -108,7 +115,7 @@ func (uc *OpenOrTouchException) decide(ctx context.Context, fact Fact) (*excepti
 		c, err = exceptioncase.Open(in) // a new case beside the early-resolved one
 	default:
 		outcome = touchedCase
-		c, err = exceptioncase.OpenOrTouch(latest, in)
+		c, err = fact.touch(latest, in)
 	}
 	if err != nil {
 		return nil, 0, err
@@ -143,15 +150,36 @@ func (uc *OpenOrTouchException) escalate(ctx context.Context, c *exceptioncase.C
 	return uc.Cases.Save(ctx, c)
 }
 
-// supersedes reports whether an escalating fact opens a new case instead
-// of touching latest: only when latest was RESOLVED strictly before the
-// deadline the source then missed (ADR 0019). A case resolved at or after
-// the deadline was closed knowing it was overdue, so the producer's
-// level-triggered re-fire only touches it.
+// supersedes reports whether the fact opens a new case instead of touching
+// latest; only ever when latest is RESOLVED (a resolved case never
+// reopens). A separate-decision fact always does (ADR 0018). An escalating
+// fact does only when latest was resolved strictly before the deadline the
+// source then missed (ADR 0019): a case resolved at or after the deadline
+// was closed knowing it was overdue, so the producer's level-triggered
+// re-fire only touches it.
 func (f Fact) supersedes(latest *exceptioncase.Case) bool {
-	return f.Escalation != nil &&
-		latest.Status() == exceptioncase.StatusResolved &&
-		latest.ResolvedAt().Before(f.Escalation.Deadline)
+	if latest.Status() != exceptioncase.StatusResolved {
+		return false
+	}
+	if f.SupersedeResolved {
+		return true // a separate decision is never swallowed (ADR 0018)
+	}
+	return f.Escalation != nil && latest.ResolvedAt().Before(f.Escalation.Deadline)
+}
+
+// touch is the dedup touch of latest: a plain touch keeps the frozen
+// opening payload (ADR 0002); a RefreshPayload fact records its own.
+func (f Fact) touch(latest *exceptioncase.Case, in exceptioncase.OpenInput) (*exceptioncase.Case, error) {
+	if !f.RefreshPayload {
+		return exceptioncase.OpenOrTouch(latest, in)
+	}
+	if in.Key != latest.Key() {
+		return nil, exceptioncase.ErrKeyMismatch
+	}
+	if err := latest.TouchWithPayload(in.At, in.Payload); err != nil {
+		return nil, err
+	}
+	return latest, nil
 }
 
 // policyType is the source type the policy is looked up under.
