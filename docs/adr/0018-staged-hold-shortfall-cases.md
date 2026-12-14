@@ -50,7 +50,10 @@ shortfall_quantity, at`; `owner_ref` and `held_unit_id` are optional.
   merges.
 - A line held again after its shortfall case was resolved gets a new case;
   the resolved one keeps its payload and resolution.
-- While a case is open, its payload shows the LAST shortfall; earlier
-  quantities are in the occurrence count and the audit trail's TOUCHED
-  entries, not in the payload. A redelivered CloudEvents id is still a
-  no-op (processed_events).
+- While a case is open, its payload shows the LAST shortfall. Earlier
+  shortfalls are counted (the occurrence count, one TOUCHED audit entry each,
+  which records who and when, not quantities) but their quantities are not
+  retained. A redelivered CloudEvents id is still a no-op (processed_events).
+- After a refresh, `sourceEventId` still names the OPENING event while
+  `sourcePayload` is a later shortfall's data; `ExceptionOpened` carries the
+  first payload, and no event carries a refresh.

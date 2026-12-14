@@ -20,7 +20,7 @@ per-case and per-event:
 
 | local copy | fed by | rule |
 |---|---|---|
-| the case's frozen source payload | the source fact that opened it | written once at open, never changed, never re-fetched (ADR 0002) |
+| the case's frozen source payload | the source fact that opened it | written once at open, never changed, never re-fetched (ADR 0002); amended by ADR 0018: a `StagedHoldShortfall` open case records the latest shortfall's payload |
 | the open-case dedup key index | every consumed source fact | exactly one open case per (source type, source subject, site); a repeat touches, never opens |
 | the consumed-event id ledger | every consumed message | dedupe on the CloudEvents `id`, claimed in the SAME transaction as the effect |
 | policy versions | `PUT /exception-policies/{sourceType}` (local command, not a copy) | append-only versions |

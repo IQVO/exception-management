@@ -173,6 +173,9 @@ func (f Fact) touch(latest *exceptioncase.Case, in exceptioncase.OpenInput) (*ex
 	if !f.RefreshPayload {
 		return exceptioncase.OpenOrTouch(latest, in)
 	}
+	// Unreachable today: decide found latest BY in.Key. Kept as the same
+	// guard exceptioncase.OpenOrTouch applies, so a future caller that
+	// passes an unrelated case fails loudly instead of touching it.
 	if in.Key != latest.Key() {
 		return nil, exceptioncase.ErrKeyMismatch
 	}

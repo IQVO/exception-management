@@ -118,7 +118,7 @@ correlated fact, work unit ref, policy version — each defined on
   code and is terminal; a fact after resolution touches, never reopens.
 - Every transition records its actor (operator, policy id or `system`).
 - The case holds a frozen copy of the source payload, never a reference to
-  re-fetch.
+  re-fetch (except StagedHoldShortfall, whose open case records the latest shortfall's payload (ADR 0018)).
 - Auto-resolve is a declarative policy rule ("close when `<type>` arrives
   with the same subject within N minutes"), never agent-initiated; the
   ops-agent stays zero-write.

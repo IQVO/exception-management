@@ -16,7 +16,7 @@ model or the term is wrong.
 | --- | --- |
 | **Problem Solve** | The operational work this context owns: taking an anomaly someone detected and driving it to a root cause. On the floor this is the name of the job; in the fleet it had no model before ADR 0001. |
 | **ExceptionCase (case)** | One owned anomaly with a lifecycle: the frozen source fact, the dedup key, triage, an owner, an SLA clock, occurrences and the resolution. Aggregate root (`internal/domain/exceptioncase`). |
-| **Source fact** | The producer's event that opened (or touched) a case. Its payload is frozen on the case at open and never re-fetched. |
+| **Source fact** | The producer's event that opened (or touched) a case. Its payload is frozen on the case at open and never re-fetched, except StagedHoldShortfall, whose open case records the latest shortfall's payload (ADR 0018). |
 | **Source type / source subject** | The full CloudEvents `type` and `subject` of the source fact. Two of the three dedup key parts. |
 | **Dedup key** | (source type, source subject, site). At most ONE open case exists per key; a repeated fact touches the open case. |
 | **Occurrence** | One arrival of the source fact. The case counts them (`occurrenceCount`) and keeps `lastSeenAt`. Re-firing sources (`TaskCPTMissed` re-fires every sweep tick) are by design. |
