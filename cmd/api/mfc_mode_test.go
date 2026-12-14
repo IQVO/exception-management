@@ -61,3 +61,29 @@ func TestMFCExceptionsMode_UnknownValueFailsClosed(t *testing.T) {
 		t.Fatalf("err = %v, want it to name the mode variable", err)
 	}
 }
+
+// errCh holds one error per possible sender without blocking: every
+// consumer buildConsumers starts (the twelve pinned ones, plus the
+// opt-in material-flow-control one when on), the HTTP server and the
+// outbox relay. An undersized channel blocks a dying goroutine and turns
+// a clean stop into a drain-deadline WARN.
+func TestErrChannelCapacityCoversEverySender(t *testing.T) {
+	setMandatoryEnv(t)
+	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE", "")
+	off, err := loadBootConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := errChannelCapacity(off); got != 12+2 {
+		t.Errorf("capacity with the opt-in consumer off = %d, want 14", got)
+	}
+	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE", "on")
+	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP", "g-mfc")
+	on, err := loadBootConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := errChannelCapacity(on); got != 13+2 {
+		t.Errorf("capacity with the opt-in consumer on = %d, want 15", got)
+	}
+}

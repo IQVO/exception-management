@@ -159,7 +159,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	// The inbound side: twelve consumers (each under its pinned group id)
 	// and the SLA sweep ticker. A consumer death lands on errCh: run
 	// returns it, the process exits non-zero, the pod restarts.
-	errCh := make(chan error, 12)
+	errCh := make(chan error, errChannelCapacity(cfg))
 	go func() {
 		logger.Info("http server listening", "addr", cfg.httpAddr)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

@@ -1,8 +1,8 @@
 // Package kafka holds this service's INBOUND Kafka consumers: the twelve
 // consumers of .claude/rules/integration-events.md (fulfillment, work
 // planning, network fulfillment, inventory, held stock, returns, carton
-// discrepancies, yard-management, dock-scheduling and outbound shipping —
-// ten exception-class fact consumers, the held-stock one reading the
+// discrepancies, yard-management, dock-scheduling, outbound shipping and
+// asrs-control — eleven exception-class fact consumers, the held-stock one reading the
 // inventory topic a second time under its own group, ADR 0012 — and
 // order correlation for auto-resolve). Every consumer decodes
 // CloudEvents 1.0 only, via internal/adapters/kafka/cloudevents, and

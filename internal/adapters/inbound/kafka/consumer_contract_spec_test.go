@@ -7,14 +7,14 @@ package kafka_test
 // develop). The pinned copies are byte-for-byte producer files: never
 // edit them — refresh = copy the producer's file over the pin.
 //
-// exception-management is the fleet's widest EVENT consumer: ten producer
-// topics feed its twelve fact consumers (the held-stock one reads the
+// exception-management is the fleet's widest EVENT consumer: eleven producer
+// topics feed its eleven fact consumers (the held-stock one reads the
 // inventory topic a second time, ADR 0012) plus the order-correlation
 // consumer, and its own projector (cmd/exceptions-projector) consumes the
 // SELF edge warehouse.exception-management.analytics — pinned here as the
 // repo's own apis/asyncapi.yaml.
 //
-// Spec shapes seen across the ten producers (all handled below):
+// Spec shapes seen across the eleven producers (all handled below):
 //   - channels keyed by topic, messages under subscribe:/publish: ops
 //     ($ref or oneOf) — the majority;
 //   - yard-management: channels keyed by NAME with an `address` field,

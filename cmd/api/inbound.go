@@ -102,6 +102,18 @@ func buildConsumers(cfg bootConfig, pool *pgxpool.Pool, uow ports.UnitOfWork, cl
 	return consumers
 }
 
+// fixedErrSenders are the goroutines besides the consumers that report a
+// fatal error on errCh: the HTTP server and the outbox relay.
+const fixedErrSenders = 2
+
+// errChannelCapacity sizes errCh so that every sender can report without
+// blocking: one slot per consumer buildConsumers starts (each pinned group,
+// plus the opt-in material-flow-control consumer when on) and one per
+// fixed sender.
+func errChannelCapacity(cfg bootConfig) int {
+	return len(consumerGroupEnvs) + wcsConsumerCount(cfg) + fixedErrSenders
+}
+
 // wcsConsumerCount is how many material-flow-control consumers the boot
 // configuration asks for: 0 while the mode is off (today's behaviour), else 1.
 func wcsConsumerCount(cfg bootConfig) int {
