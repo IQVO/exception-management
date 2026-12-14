@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"testing"
+	"time"
 
 	ce "github.com/cloudevents/sdk-go/v2/event"
 
@@ -109,5 +110,40 @@ func TestNetworkFulfillmentHandlers_OverdueWithBadDeadlineIsPoison(t *testing.T)
 	}
 	if n := openCaseCount(t, w); n != 0 {
 		t.Errorf("open cases = %d, want 0", n)
+	}
+}
+
+// TestNetworkFulfillmentHandlers_OverdueDeadlineComesFromAcknowledgeBy: the
+// OVERDUE deadline is the payload's acknowledgeBy. A case resolved before it
+// is superseded by a new case; one resolved exactly at it is only touched.
+func TestNetworkFulfillmentHandlers_OverdueDeadlineComesFromAcknowledgeBy(t *testing.T) {
+	for name, tc := range map[string]struct {
+		resolvedAt time.Time
+		wantOpen   int
+	}{
+		"resolved before acknowledgeBy opens a new case": {time.Date(2026, 10, 21, 9, 59, 59, 0, time.UTC), 1},
+		"resolved at acknowledgeBy only touches":         {time.Date(2026, 10, 21, 10, 0, 0, 0, time.UTC), 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newConsumeWorld(t, kafka.TypeAcknowledgementDeadlineAtRisk)
+			handle := kafka.NetworkFulfillmentHandlers(w.consume, slog.Default())[kafka.TypeAcknowledgementDeadlineAtRisk]
+			ctx := context.Background()
+			if err := handle(ctx, riskEvent(t, "a-1", "APPROACHING")); err != nil {
+				t.Fatal(err)
+			}
+			c := riskCase(t, w)
+			if err := c.Resolve("WORK_COMPLETED", "OPERATOR_UNAVAILABLE", "", shared.Actor{Kind: shared.ActorOperator, Name: "op"}, tc.resolvedAt); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.cases.Save(ctx, c); err != nil {
+				t.Fatal(err)
+			}
+			if err := handle(ctx, riskEvent(t, "o-1", "OVERDUE")); err != nil { // acknowledgeBy 10:00:00Z
+				t.Fatal(err)
+			}
+			if n := openCaseCount(t, w); n != tc.wantOpen {
+				t.Fatalf("open cases = %d, want %d", n, tc.wantOpen)
+			}
+		})
 	}
 }
