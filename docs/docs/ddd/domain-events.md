@@ -70,7 +70,7 @@ mutation of v1.
 
 Seventeen case-source types and two held-stock closing facts, plus one
 correlation fact (twenty types in all, the consumed messages of
-`apis/asyncapi.yaml`), read by eleven consumers — ten fact consumers and
+`apis/asyncapi.yaml`), read by twelve consumers — eleven fact consumers and
 the correlation consumer, each under its pinned consumer group
 (`cmd/api/inbound.go`). Dispatch is on the FULL type; every other type on
 those topics is ignored; anything that is not a valid CloudEvent is logged
@@ -82,12 +82,15 @@ and skipped (WARN, commit past).
 | `wes.fulfillment-execution.package.PackageDiverted` | `warehouse.fulfillment.events` | package id | Promoted to the integration topic by the producer (PR #234, merged 2026-10-21) |
 | `wes.fulfillment-execution.package.WeightDiscrepancyDetected` | `warehouse.fulfillment.events` | package id | Same promotion |
 | `wes.work-planning.workpool.BacklogThresholdBreached` | `warehouse.work-planning.events` | path id | `data` carries only `path_id` (the producer's contract) |
-| `wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk` | `warehouse.network-fulfillment.events` | networkRef | Re-fires while the condition holds; siteId feeds the dedup key |
+| `wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk` | `warehouse.network-fulfillment.events` | networkRef | Re-fires while the condition holds; siteId feeds the dedup key; `phase: OVERDUE` escalates (ADR 0019) |
 | `wes.network-fulfillment.networkorder.OrphanedHoldCancelled` | `warehouse.network-fulfillment.events` | networkRef | Same |
 | `wms.returns-processing.returnreceipt.UnexpectedReturnReceived` | `warehouse.returns-processing.events` | receipt id | One case per receipt (line_no is not part of the key); site_id feeds the dedup key |
 | `wms.inbound-receiving.receipt.CartonDiscrepancyRaised` | `warehouse.inbound-receiving.events` | receipt id + sscc or `-` + kind | One case per (receipt, sscc, kind); UnlabelledCarton/CartonOverLimit route to receiving-lead, every other kind to problem-solve (ADR 0006) |
 | `wms.inventory-storage.bin.DiscrepancyDetected` | `warehouse.inventory.events` | bin id | Promoted by the producer (PR #239, merged 2026-10-21) |
 | `wms.inventory-storage.stock.ItemUnlocated` | `warehouse.inventory.events` | stock unit id | Same promotion |
+| `wms.inventory-storage.stock.StagedHoldShortfall` | `warehouse.inventory.events` | `<receipt_id>/<line_no>` | ADR 0018 |
+| `wes.asrs-control.positionblock.StoragePositionBlocked` | `warehouse.asrs-control.events` | block id | ADR 0020 |
+| `wes.asrs-control.positionblock.StoragePositionUnblocked` | `warehouse.asrs-control.events` | block id | Closes the block's case (ADR 0020) |
 | `wms.inventory-storage.stock.StockHeld` | `warehouse.inventory.events` | held unit id | ONE case per held unit under the topic's second group `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP`; the sku/quantity/reason/receipt refs freeze on the case (ADR 0012) |
 | `wms.inventory-storage.stock.StockReleased` | `warehouse.inventory.events` | held unit id (close) | Auto-resolves the held unit's case; rides a RELEASE disposition in addition to StockDispositioned (ADR 0012) |
 | `wms.inventory-storage.stock.StockDispositioned` | `warehouse.inventory.events` | held unit id (close) | RELEASE/RETURN_TO_VENDOR/SCRAP auto-resolve with the disposition in the note; REWORK keeps the case open (ADR 0012) |

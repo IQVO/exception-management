@@ -48,12 +48,13 @@ env_value() { # env_value <rendered> <NAME>
 [[ "$(env_value "$deployment" CARTON_DISCREPANCY_CONSUMER_GROUP)" == "exception-management-carton-discrepancy" ]] || fail "CARTON_DISCREPANCY_CONSUMER_GROUP is not rendered from config.cartonDiscrepancyConsumerGroup"
 [[ "$(env_value "$deployment" YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP)" == "exception-management-yard-management" ]] || fail "YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP is not rendered from config.yardManagementExceptionsConsumerGroup"
 [[ "$(env_value "$deployment" DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP)" == "exception-management-dock-scheduling" ]] || fail "DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP is not rendered from config.dockSchedulingExceptionsConsumerGroup"
+[[ "$(env_value "$deployment" ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP)" == "exception-management-asrs-control" ]] || fail "ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP is not rendered from config.asrsControlExceptionsConsumerGroup"
 grep -A4 'name: DATABASE_URL$' <<<"$deployment" | grep -q 'secretKeyRef:' || fail "DATABASE_URL must come from a Secret (secretKeyRef)"
 grep -A6 'name: MIGRATIONS_DATABASE_URL$' <<<"$deployment" | grep -q 'optional: true' || fail "MIGRATIONS_DATABASE_URL must be an optional secretKeyRef"
 for var in KAFKA_BROKERS FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP \
   NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP ORDER_CORRELATION_CONSUMER_GROUP \
   INVENTORY_EXCEPTIONS_CONSUMER_GROUP HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP RETURNS_EXCEPTIONS_CONSUMER_GROUP CARTON_DISCREPANCY_CONSUMER_GROUP \
-  YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP; do
+  YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP; do
   grep -q "^  $var: " <<<"$configmap" || fail "the ConfigMap does not carry $var"
 done
 if grep -qE '^  (MIGRATIONS_)?DATABASE_URL:' <<<"$configmap"; then fail "a DSN must never land in the ConfigMap"; fi
@@ -69,7 +70,8 @@ renamed="$(render_only deployment.yaml "${base[@]}" \
   --set config.returnsExceptionsConsumerGroup=g-ret \
   --set config.cartonDiscrepancyConsumerGroup=g-carton \
   --set config.yardManagementExceptionsConsumerGroup=g-yard \
-  --set config.dockSchedulingExceptionsConsumerGroup=g-dock)"
+  --set config.dockSchedulingExceptionsConsumerGroup=g-dock \
+  --set config.asrsControlExceptionsConsumerGroup=g-asrs)"
 [[ "$(env_value "$renamed" FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP)" == "g-ff" ]] || fail "config.fulfillmentExceptionsConsumerGroup does not reach FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP"
 [[ "$(env_value "$renamed" WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP)" == "g-wp" ]] || fail "config.workPlanningExceptionsConsumerGroup does not reach WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP"
 [[ "$(env_value "$renamed" NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP)" == "g-nf" ]] || fail "config.networkFulfillmentExceptionsConsumerGroup does not reach NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP"
@@ -80,6 +82,7 @@ renamed="$(render_only deployment.yaml "${base[@]}" \
 [[ "$(env_value "$renamed" CARTON_DISCREPANCY_CONSUMER_GROUP)" == "g-carton" ]] || fail "config.cartonDiscrepancyConsumerGroup does not reach CARTON_DISCREPANCY_CONSUMER_GROUP"
 [[ "$(env_value "$renamed" YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP)" == "g-yard" ]] || fail "config.yardManagementExceptionsConsumerGroup does not reach YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP"
 [[ "$(env_value "$renamed" DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP)" == "g-dock" ]] || fail "config.dockSchedulingExceptionsConsumerGroup does not reach DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP"
+[[ "$(env_value "$renamed" ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP)" == "g-asrs" ]] || fail "config.asrsControlExceptionsConsumerGroup does not reach ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP"
 
 # --- no in-memory / permissive mode, ever ------------------------------------
 no_mode() { # no_mode <label> <rendered>

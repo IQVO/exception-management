@@ -3,6 +3,7 @@ package kafka
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	ce "github.com/cloudevents/sdk-go/v2/event"
 
@@ -27,7 +28,27 @@ type acknowledgementDeadlineAtRiskData struct {
 	NetworkRef    string `json:"networkRef"`
 	SiteID        string `json:"siteId"`
 	AcknowledgeBy string `json:"acknowledgeBy"`
+	Phase         string `json:"phase"`
 	At            string `json:"at"`
+}
+
+// phaseOverdue is the AcknowledgementDeadlineAtRisk phase past
+// acknowledgeBy. APPROACHING, an absent phase (events published before the
+// producer added it) and any value this build does not know keep the plain
+// open-or-touch (ADR 0019).
+const phaseOverdue = "OVERDUE"
+
+// escalation maps an OVERDUE fact to the case escalation, nil otherwise.
+// An OVERDUE fact whose acknowledgeBy is no RFC 3339 instant is poison.
+func (d acknowledgementDeadlineAtRiskData) escalation(e ce.Event) (*usecases.SourceEscalation, error) {
+	if d.Phase != phaseOverdue {
+		return nil, nil
+	}
+	deadline, err := time.Parse(time.RFC3339, d.AcknowledgeBy)
+	if err != nil {
+		return nil, &deadLetterError{cause: skipf("%s OVERDUE carries no usable acknowledgeBy: %v", e.Type(), err)}
+	}
+	return &usecases.SourceEscalation{Deadline: deadline}, nil
 }
 
 // orphanedHoldCancelledData mirrors the pinned OrphanedHoldCancelled v1
@@ -54,6 +75,9 @@ func NetworkFulfillmentHandlers(consume *usecases.ConsumeFact, logger *slog.Logg
 			}
 			f, err := fact(e, d.NetworkRef, d.SiteID)
 			if err != nil {
+				return err
+			}
+			if f.Escalation, err = d.escalation(e); err != nil {
 				return err
 			}
 			return apply(ctx, logger, e, func() (usecases.Outcome, error) {
