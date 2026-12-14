@@ -36,8 +36,10 @@ type HandlerFunc func(ctx context.Context, e ce.Event) error
 // group and dispatches each message on the FULL CloudEvents `type` to its
 // handler. Types it has no handler for are ignored.
 type Consumer struct {
-	Name     string
-	Topic    string
+	Name  string
+	Topic string
+	// Reader, when set, is used as-is (unit tests inject one); nil means Run
+	// builds the real reader, after the topic wait (ADR 0017).
 	Reader   Reader
 	Handlers map[string]HandlerFunc
 	Logger   *slog.Logger
@@ -51,32 +53,47 @@ type Consumer struct {
 	DLQ DeadLetterWriter
 
 	sleep sleepFunc // test hook; nil => real, ctx-cancellable sleep
+
+	lazy lazyReader // builds the real reader after the wait
+	wait topicWait  // ADR 0017: no group join before the topic exists
 }
 
 // newConsumer builds a Consumer reading topic from brokers under groupID
 // (from an environment variable at the composition root, never a literal).
-// Constructing the reader and the dead-letter writer does not dial.
+// Nothing dials Kafka and no group joins here: the reader is built by Run once
+// the topic exists (ADR 0017).
 func newConsumer(name string, brokers []string, topic, groupID string, handlers map[string]HandlerFunc, logger *slog.Logger) *Consumer {
 	cfg := readerConfig(brokers, topic, groupID)
 	cfg.ErrorLogger = readerErrorLogger(defaultLogger(logger), name, topic)
 	return &Consumer{
 		Name:     name,
 		Topic:    topic,
-		Reader:   kafkago.NewReader(cfg),
+		lazy:     lazyReader{cfg: cfg},
+		wait:     newTopicWait(brokers, topic, defaultLogger(logger)),
 		Handlers: handlers,
 		Logger:   defaultLogger(logger),
 		DLQ:      newDLQWriter(brokers, topic),
 	}
 }
 
-// Run consumes until ctx is cancelled (shutdown drain) or the reader fails.
-// A message's offset is committed only after handling returned nil; a
-// transient failure retries the SAME message with capped exponential
-// backoff, forever (the effects are idempotent under the claimed event id);
-// a poison message of a handled type is dead-lettered and committed past.
+// Run first waits for the topic to exist (ADR 0017) and only then builds the
+// reader and joins the group; a cancellation during the wait ends Run with the
+// context error, exactly like a cancellation inside the loop. It consumes
+// until ctx is cancelled (shutdown drain) or the reader fails. A message's
+// offset is committed only after handling returned nil; a transient failure
+// retries the SAME message with capped exponential backoff, forever (the
+// effects are idempotent under the claimed event id); a poison message of a
+// handled type is dead-lettered and committed past.
 func (c *Consumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		return err // only ever the context error: cancelled while waiting
+	}
+	reader := c.Reader
+	if reader == nil {
+		reader = c.lazy.open()
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: reader,
 		handle: func(ctx context.Context, msg kafkago.Message) error { return c.HandleMessage(ctx, msg.Value) },
 		logger: defaultLogger(c.Logger),
 		name:   c.Name,
@@ -91,9 +108,15 @@ func (c *Consumer) Run(ctx context.Context) error {
 	return loop.run(ctx)
 }
 
-// Close releases the reader and the dead-letter writer.
+// Close releases the reader (the injected one, or the one Run built; none
+// before Run is a no-op) and the dead-letter writer.
 func (c *Consumer) Close() error {
-	err := c.Reader.Close()
+	var err error
+	if c.Reader != nil {
+		err = c.Reader.Close()
+	} else {
+		err = c.lazy.close()
+	}
 	if c.DLQ != nil {
 		err = errors.Join(err, c.DLQ.Close())
 	}

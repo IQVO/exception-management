@@ -69,9 +69,12 @@ type Reader interface {
 // durable. A group without a committed offset starts at the first offset, so
 // a fresh deployment replays the topic and the caseload converges.
 //
-// kafkago.NewReader does not dial the broker: the connection is opened by
-// the first FetchMessage inside the consumer's own goroutine, so a missing
-// topic or an unreachable broker never blocks process startup.
+// kafkago.NewReader starts the consumer-group join at CONSTRUCTION, so a
+// consumer builds its reader only from Run, after topicWait saw its topic
+// exist (ADR 0017, topic_wait.go): a group that joins a missing topic gets an
+// empty assignment and is never rebalanced. Constructing a consumer therefore
+// never touches Kafka, and a missing topic or an unreachable broker never
+// blocks process startup.
 func readerConfig(brokers []string, topic, groupID string) kafkago.ReaderConfig {
 	return kafkago.ReaderConfig{Brokers: brokers, Topic: topic, GroupID: groupID, MaxWait: 500 * time.Millisecond}
 }
@@ -84,10 +87,9 @@ func defaultLogger(logger *slog.Logger) *slog.Logger {
 }
 
 // readerErrorLogger adapts logger to kafka-go's ErrorLogger: without it
-// kafka-go silently retries a failing group join, a missing topic (the
-// cluster broker auto-creates topics on first write; a consumed topic exists
-// once its producer ran) or an unreachable broker — surface every such
-// retry as an ERROR log line so it is visible.
+// kafka-go silently retries a failing group join or an unreachable broker
+// (a missing topic never reaches it: topicWait holds the join back, ADR 0017)
+// — surface every such retry as an ERROR log line so it is visible.
 func readerErrorLogger(logger *slog.Logger, consumer, topic string) kafkago.LoggerFunc {
 	return func(format string, args ...any) {
 		logger.Error("kafka reader error; retrying", "consumer", consumer, "topic", topic, "detail", sanitizeLog(fmt.Sprintf(format, args...)))

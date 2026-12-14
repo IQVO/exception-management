@@ -24,7 +24,7 @@ sidebar_position: 4
 | `/readyz` 503 `dependency-unavailable` naming `postgres` | Postgres unreachable | check the DSN / the secret; liveness stays 200, so the pod is not killed |
 | `/readyz` 503 naming `kafka` | no broker answered a metadata request | check `KAFKA_BROKERS`; a *topic* missing is never a readiness failure — only broker reachability is |
 | `/readyz` 503 `{"status":"not_ready"}` without dependencies | the drain gate: shutdown flipped it | expected during rollovers; traffic drains for `SHUTDOWN_DRAIN_DELAY` (default 5 s) |
-| consumer retry logs for one topic, readiness fine | the topic's producer has not written yet / topic absent | nothing to fix here; the producer owns topic creation |
+| INFO `consumed topics do not exist yet; the consumer group has not joined` (naming `missing_topics`), the consumer applies nothing, readiness fine | by design (ADR 0017): a consumer waits for its topic to exist before it builds its reader and joins its group; it never creates the topic (the producer owns that). Also logged while the broker is unreachable at boot. Before ADR 0017 the group joined against the missing topic and stayed silent until the pod restarted | nothing to do once the producer's first event creates the topic: the consumer joins on its own, no restart. On a build older than ADR 0017, restart the pod once the topic exists. `/readyz` does not wait for topics |
 
 ## "No case opened"
 
