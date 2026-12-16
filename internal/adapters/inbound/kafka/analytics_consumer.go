@@ -82,6 +82,9 @@ type analyticsData struct {
 // dead-lettered AT ONCE to "<topic>.dlq", then committed past; a transient
 // failure: retried on the SAME message with capped backoff, never
 // dead-lettered.
+//
+// Nothing dials Kafka and no group joins here: Run builds the reader once the
+// topic exists (ADR 0021).
 func NewAnalyticsConsumer(brokers []string, topic, groupID string, projection report.Projection, logger *slog.Logger) *Consumer {
 	handlers := make(map[string]HandlerFunc, len(analyticsKinds))
 	for fullType, kind := range analyticsKinds {
@@ -96,7 +99,8 @@ func NewAnalyticsConsumer(brokers []string, topic, groupID string, projection re
 	return &Consumer{
 		Name:     "analytics consumer",
 		Topic:    topic,
-		Reader:   kafkago.NewReader(cfg),
+		lazy:     lazyReader{cfg: cfg},
+		wait:     newTopicWait(brokers, topic, defaultLogger(logger)),
 		Handlers: handlers,
 		Logger:   defaultLogger(logger),
 		DLQ:      newDLQWriter(brokers, topic),
