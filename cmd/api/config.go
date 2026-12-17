@@ -58,10 +58,10 @@ func brokersFromEnv() []string {
 	return brokers
 }
 
-// consumerGroupEnvs are the eleven pinned consumer-group variables of
+// consumerGroupEnvs are the twelve pinned consumer-group variables of
 // .claude/rules/integration-events.md. They are read and validated at boot
 // (fail-closed, so a deployment cannot go live missing a group id) and each
-// one names the group of one of the eleven consumers that buildConsumers
+// one names the group of one of the twelve consumers that buildConsumers
 // (inbound.go) starts in this binary.
 var consumerGroupEnvs = []string{
 	"FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP",
@@ -75,6 +75,7 @@ var consumerGroupEnvs = []string{
 	"YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP",
 	"DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP",
 	"OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP",
+	"ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP",
 }
 
 // parseRelayInterval reads OUTBOX_RELAY_INTERVAL (a Go duration or plain
@@ -159,17 +160,17 @@ func shutdownDrainDelay(logger *slog.Logger) time.Duration {
 }
 
 // bootConfig is the mandatory configuration: real Postgres, real Kafka and
-// the eleven pinned consumer groups. There is no default and no degraded mode
+// the twelve pinned consumer groups. There is no default and no degraded mode
 // behind any of it.
 type bootConfig struct {
 	databaseURL string
 	brokers     []string
 	httpAddr    string
-	// consumerGroups carries each pinned variable's group id; the eleven
+	// consumerGroups carries each pinned variable's group id; the twelve
 	// consumers that use them are started by buildConsumers (inbound.go).
 	consumerGroups map[string]string
 	// mfcExceptions is MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE=on (ADR 0016):
-	// the twelfth consumer, material-flow-control's WCS facts. Off by default:
+	// the thirteenth consumer, material-flow-control's WCS facts. Off by default:
 	// the consumer is not started and its group variable is not required.
 	mfcExceptions bool
 	// mfcGroup is its group id, set only when mfcExceptions is true.

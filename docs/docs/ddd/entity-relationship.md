@@ -31,7 +31,7 @@ erDiagram
         TIMESTAMPTZ last_seen_at ">= opened_at"
         BIGINT sla_minutes ">= 1"
         TEXT source_event_id "the CloudEvents id that opened it"
-        JSONB source_payload "frozen at open"
+        JSONB source_payload "frozen at open (StagedHoldShortfall: latest, ADR 0018)"
         TEXT resolution_code "'' until resolved"
         TEXT root_cause
         TEXT note

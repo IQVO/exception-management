@@ -164,7 +164,8 @@ func toCase(v views.CaseView) caseView {
 		Audit:         make([]auditView, 0, len(v.Audit)),
 		Version:       v.Version,
 	}
-	// The payload is the frozen JSON object of the opening fact; the REST
+	// The payload is the frozen JSON object of the opening fact (for
+	// StagedHoldShortfall the latest shortfall's, ADR 0018); the REST
 	// adapter serves the same bytes as sourcePayload.
 	if len(v.SourcePayload) > 0 {
 		_ = json.Unmarshal(v.SourcePayload, &out.SourcePayload)
@@ -256,7 +257,7 @@ func (d Deps) registerTools(server *mcp.Server) {
 			"activity is part of the record), queue, site and/or the CloudEvents source type that opened them. Each " +
 			"case carries its dedup identity (source_type, source_subject, site_id), severity, queue, occurrence_count " +
 			"(how often the same exception happened), escalated flag, assignee when one exists, the SLA clock " +
-			"(sla_minutes, sla_due_at), the frozen source_payload of the opening fact and the audit trail of accepted " +
+			"(sla_minutes, sla_due_at), the frozen source_payload of the opening fact (except StagedHoldShortfall, whose open case records the latest shortfall's payload (ADR 0018)) and the audit trail of accepted " +
 			"transitions. Read-only.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closedWorld},
 		// A pure read of this context's own state.
@@ -266,7 +267,8 @@ func (d Deps) registerTools(server *mcp.Server) {
 	addTool(server, &mcp.Tool{
 		Name: "get_exception",
 		Description: "Read one exception case by id: the dedup identity, status, severity, queue, occurrence_count, " +
-			"escalated flag, assignee, the SLA clock (sla_minutes, sla_due_at), the frozen source_payload, the " +
+			"escalated flag, assignee, the SLA clock (sla_minutes, sla_due_at), the frozen source_payload (" +
+			"except StagedHoldShortfall, whose open case records the latest shortfall's payload (ADR 0018); source_event_id still names the opening event), the " +
 			"resolution (resolution_code, root_cause, note, resolved_at) once resolved — manually or auto-resolved, " +
 			"which also carries auto_resolve_rule_id and the correlated event — and the audit trail. Read-only; fails " +
 			"with case-not-found for an unknown id and invalid-case-id for a blank one.",

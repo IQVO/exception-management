@@ -20,7 +20,7 @@ per-case and per-event:
 
 | local copy | fed by | rule |
 |---|---|---|
-| the case's frozen source payload | the source fact that opened it | written once at open, never changed, never re-fetched (ADR 0002) |
+| the case's frozen source payload | the source fact that opened it | written once at open, never changed, never re-fetched (ADR 0002); amended by ADR 0018: a `StagedHoldShortfall` open case records the latest shortfall's payload |
 | the open-case dedup key index | every consumed source fact | exactly one open case per (source type, source subject, site); a repeat touches, never opens |
 | the consumed-event id ledger | every consumed message | dedupe on the CloudEvents `id`, claimed in the SAME transaction as the effect |
 | policy versions | `PUT /exception-policies/{sourceType}` (local command, not a copy) | append-only versions |
@@ -99,7 +99,7 @@ and writes nothing.
 
 ## Addendum 2026-11-13: current state
 
-The ten consumed types, the six group variables and "six consumer groups" above are the original set. At `origin/develop`, `apis/asyncapi.yaml` declares 20 consumed types (17 case sources, 2 held-stock closing facts, `OrderRepromised` for correlation), read by eleven consumers each under its own pinned group (`cmd/api/inbound.go`, `buildConsumers`; `consumerGroupEnvs` in `cmd/api/config.go`). ADR 0006 added `CartonDiscrepancyRaised`, ADR 0010 the yard-management and dock-scheduling types, ADR 0011 `PackageMissedLoad`, ADR 0012 `StockHeld`, `StockReleased` and `StockDispositioned` under a second group on the inventory topic.
+The ten consumed types, the six group variables and "six consumer groups" above are the original set. At `origin/develop`, `apis/asyncapi.yaml` declares 20 consumed types (17 case sources, 2 held-stock closing facts, `OrderRepromised` for correlation), read by eleven consumers each under its own pinned group (`cmd/api/inbound.go`, `buildConsumers`; `consumerGroupEnvs` in `cmd/api/config.go`). ADR 0006 added `CartonDiscrepancyRaised`, ADR 0010 the yard-management and dock-scheduling types, ADR 0011 `PackageMissedLoad`, ADR 0012 `StockHeld`, `StockReleased` and `StockDispositioned` under a second group on the inventory topic. Updated 2026-12-13: `apis/asyncapi.yaml` now declares 25 consumed types from twelve sibling contexts (21 case sources; the held-stock and position-block closing facts `StockReleased`, `StockDispositioned`, `StoragePositionUnblocked`; `OrderRepromised` for correlation), read by twelve consumers under their pinned groups plus the opt-in material-flow-control consumer (ADR 0016) — ADR 0018 added `StagedHoldShortfall`, ADR 0020 asrs-control's `StoragePositionBlocked` and `StoragePositionUnblocked`.
 The rows marked "pending the producer's promotion PR" or "producer ships in wave 3" are no longer pending: the producers publish those types on their integration topics (fulfillment-execution `apis/asyncapi.yaml:58,70-71`; inventory-storage `apis/asyncapi.yaml:170-172,205-206`; returns-processing `apis/asyncapi.yaml:112`).
 
 ## Addendum 2026-11-15: the dedup subject of TaskCPTMissed is order_ref, not the task id

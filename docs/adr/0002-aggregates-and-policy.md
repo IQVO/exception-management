@@ -57,7 +57,9 @@ once per case.
 **Frozen source payload.** The case holds a deep copy of the consumed
 fact's `data`, taken once at open. It never changes after open — not on
 touch, not on any transition — and nothing re-fetches it. A case is
-self-contained evidence.
+self-contained evidence. (Amended by ADR 0018: the one exception is
+`StagedHoldShortfall`, whose open case records the latest shortfall's
+payload on touch.)
 
 **Open and Touch.** `Open` (idempotent on the CloudEvents `id` at the use
 case; the aggregate validates the input) raises `ExceptionOpened`. `Touch`

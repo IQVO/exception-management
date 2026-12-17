@@ -159,7 +159,8 @@ func toCase(v views.CaseView) caseDTO {
 		Audit:         make([]auditDTO, 0, len(v.Audit)),
 		Version:       v.Version,
 	}
-	// The payload is the frozen JSON object of the opening fact; the REST
+	// The payload is the frozen JSON object of the opening fact (for
+	// StagedHoldShortfall the latest shortfall's, ADR 0018); the REST
 	// adapter serves the same bytes as sourcePayload.
 	if len(v.SourcePayload) > 0 {
 		_ = json.Unmarshal(v.SourcePayload, &out.SourcePayload)
