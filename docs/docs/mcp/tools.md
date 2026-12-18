@@ -139,7 +139,8 @@ failure.
 ## Who consumes this
 
 `warehouse-ops-agent` is the intended consumer (its wiring is **roadmap, not built yet** — no
-`*_MCP_ENDPOINT` for this service exists on the agent today). Writes (triage, assign, resolve,
+`*_MCP_ENDPOINT` for this service exists on the agent today). Writes (open a case by hand —
+[ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed* —, triage, assign, resolve,
 declare policy) stay on REST and have no MCP path by design — the agent stays zero-write.
 
 Source: `cmd/mcp/main.go`, `cmd/mcp/router.go`,

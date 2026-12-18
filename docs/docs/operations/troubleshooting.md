@@ -39,7 +39,9 @@ sidebar_position: 4
 
 | Status / slug | Cause | Fix |
 | --- | --- | --- |
-| `405 method-not-allowed` on `POST /exceptions` | by design: every case starts from a consumed fact | produce the fact on its topic ([Quickstart](/docs/overview/quickstart)) |
+| `422 policy-undeclared` on `POST /exceptions` | the manual type has no policy (migration 0010 not applied, or the row was removed) | declare it: `PUT /exception-policies/com.warehouse.wes.exception-management.exceptioncase.ManualException` |
+| `422 manual-source-type-not-allowed` on `POST /exceptions` | the manual lane (ADR 0017) takes the manual source type only; a producer's fact is produced on its topic | use the manual type, or produce the fact ([Quickstart](/docs/overview/quickstart)) |
+| `409 exception-already-open` on `POST /exceptions` | a case (open or resolved) already owns the dedup key; a manual open never touches a case | act on that case, or name another `sourceSubject` |
 | `400 idempotency-key-required` | a write without the header | send `Idempotency-Key` on every `POST` and on `PUT` policy |
 | `409 idempotency-key-reused` | same key replayed with a *different* method, path or body | the first answer is the stored one (an exact repeat carries `Idempotency-Replayed: true`); use a new key only for a new intent — past the 24-hour window the key is free again and this 409 no longer applies |
 | `400 malformed-request-body` | bad JSON, unknown field, trailing data — strict by design; also a NUL byte | send exactly the contract's body |

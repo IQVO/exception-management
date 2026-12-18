@@ -19,7 +19,7 @@ sidebar_position: 1
 | Tag | Endpoint | Use case | Success |
 | --- | --- | --- | --- |
 | Exceptions | `GET /exceptions` | `ListOpenExceptions` | `200`, one keyset page `{items, nextCursor}`, never 404 on a list |
-| Exceptions | `POST /exceptions` | — | **405 by design**: every case is a consumed fact (ADR 0001), and the 405 body says so; keyed like every `POST` |
+| Exceptions | `POST /exceptions` | `OpenManualException` | `201` + `Location`, the case; the narrow operator lane of ADR 0017 (*Proposed*): manual source types only, `X-Actor` required, `409 exception-already-open` when a case owns the key, `422 policy-undeclared` / `422 manual-source-type-not-allowed`; keyed like every `POST` |
 | Exceptions | `GET /exceptions/{caseId}` | `GetException` | `200`, the case |
 | Exceptions | `POST /exceptions/{caseId}/triage-decisions` | `TriageException` | `200`, body `{severity, queue}` |
 | Exceptions | `POST /exceptions/{caseId}/assignments` | `AssignException` | `200`, body `{assignee}` |
@@ -37,7 +37,7 @@ the first page); repeat the filters on every page request.
 
 - **Bodies.** Strict JSON: unknown fields, trailing data and a malformed body are `400
   malformed-request-body`. JSON names are camelCase on REST and snake_case in event `data`.
-- **`Idempotency-Key`** is required on every `POST` (the three case commands and the keyed `405` of
+- **`Idempotency-Key`** is required on every `POST` (the three case commands and the manual open
   `POST /exceptions`) and on `PUT /exception-policies/{sourceType}`. A missing key is
   `400 idempotency-key-required` (`400 idempotency-key-invalid` when it is over 128 characters or not
   printable ASCII); the same key and the same request (method, path, body) replays the stored answer
@@ -60,6 +60,8 @@ the first page); repeat the filters on every page request.
 - **Auth**: none. The fleet removed REST and MCP bearer auth on 2026-09-11 and
   `TestNoAuthMiddlewareReintroduced` fails CI if auth middleware returns. The router installs no
   CORS middleware.
-- **No case creation.** There is deliberately no `POST /exceptions` that opens a case: every case
-  starts from a consumed fact (ADR 0001), and the spec pins the 405 so the decision is visible on
-  the wire.
+- **One narrow way to open a case by hand.** Every case starts from a consumed fact (ADR 0001),
+  except `POST /exceptions` ([ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed*):
+  an operator asserts an anomaly under the manual source type only (a producer's type is `422`),
+  the operator in `X-Actor` is recorded on the audit trail and the `ExceptionOpened` event, and the
+  call never touches an existing case. There is no MCP or A2A equivalent (their charters are read-only).

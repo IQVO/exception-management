@@ -38,7 +38,9 @@ A consumer deduplicates the fact on the CloudEvents `id` and the case on the ded
 - A fact for a source type with no declared policy is skipped (WARN, commit past) — that is a
   configuration gap, not an incident.
 
-There is no `POST /exceptions` — the REST surface answers 405 with the reason
+A person can open a case by hand only through the narrow lane `POST /exceptions`
+([ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed*): a manual source type, the operator recorded, never touching an
+existing case. Everything else still starts from a consumed fact
 ([ADR 0001](/docs/adr/0001-exception-management-bounded-context)).
 
 ## The SLA clock

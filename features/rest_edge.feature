@@ -1,7 +1,8 @@
 # rest_edge.feature — the HTTP edge of the API (wave 2): every operation of
 # apis/openapi.yaml through the real chi router, the RFC 7807 problem
 # catalogue and the fleet Idempotency-Key middleware. Cases open only from
-# consumed facts (ADR 0001), so POST /exceptions is a permanent 405.
+# consumed facts (ADR 0001), except the operator lane of ADR 0017
+# (POST /exceptions, see manual_exceptions.feature).
 Feature: The REST edge of exception management
 
   Background:
@@ -87,10 +88,13 @@ Feature: The REST edge of exception management
     Then the response status is 200
     And the response field "auditTrail.1.actor" is system
 
-  Scenario: POST /exceptions is a permanent 405 with the reason
-    When a POST request is sent to "/exceptions" with key "mk-1" and the JSON body {"sourceType":"com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed"}
-    Then the response status is 405
-    And the response header "Allow" is "GET"
+  Scenario: POST /exceptions is the keyed operator lane, not a 405
+    When a POST request is sent to "/exceptions" with the JSON body {"sourceType":"com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed"}
+    Then the response status is 400
+    And the response problem is "idempotency-key-required"
+    When a POST request is sent to "/exceptions" with key "mk-1" as operator-1 and the JSON body {"sourceType":"com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed","sourceSubject":"s","note":"n"}
+    Then the response status is 422
+    And the response problem is "manual-source-type-not-allowed"
 
   Scenario: An idempotent replay answers the recorded response and changes nothing
     When a PUT request is sent to "/exception-policies/com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed" with key "pol-1" and the JSON body {"severity":"HIGH","queue":"ps-main","slaMinutes":30}

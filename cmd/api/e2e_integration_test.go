@@ -158,6 +158,16 @@ func (s *service) call(method, path, body string, want int, header map[string]st
 	return raw
 }
 
+const (
+	manualSourceType = "com.warehouse.wes.exception-management.exceptioncase.ManualException"
+	manualOpenBody   = `{"sourceType":"` + manualSourceType + `","sourceSubject":"bin-A-12","siteId":"SIM1","note":"pallet split across two bins"}`
+)
+
+// operatorKey is idemKey plus the operator header of POST /exceptions.
+func operatorKey(key string) map[string]string {
+	return map[string]string{"Idempotency-Key": key, "X-Actor": "ops-amy"}
+}
+
 // idemKey is the Idempotency-Key header set of a well-formed command.
 func idemKey(key string) map[string]string { return map[string]string{"Idempotency-Key": key} }
 
@@ -225,9 +235,16 @@ func TestRealEntryPointServesRestAndRelaysToKafka(t *testing.T) {
 		if !strings.Contains(raw, "idempotency-key-required") {
 			t.Fatalf("POST /exceptions without a key = %s, want idempotency-key-required", raw)
 		}
-		raw = s.call(http.MethodPost, "/exceptions", `{}`, http.StatusMethodNotAllowed, idemKey("k-no-create"))
-		if !strings.Contains(raw, "no POST /exceptions") {
-			t.Fatalf("POST /exceptions = %s, want the explaining 405", raw)
+		// The operator lane (ADR 0017): refused without an operator, and a
+		// producer's type cannot be asserted by a person.
+		raw = s.call(http.MethodPost, "/exceptions", manualOpenBody, http.StatusBadRequest, idemKey("k-no-actor"))
+		if !strings.Contains(raw, "invalid-actor") {
+			t.Fatalf("POST /exceptions without X-Actor = %s, want invalid-actor", raw)
+		}
+		raw = s.call(http.MethodPost, "/exceptions", `{"sourceType":"`+sourceType+`","sourceSubject":"task-8a1f","note":"n"}`,
+			http.StatusUnprocessableEntity, operatorKey("k-producer-type"))
+		if !strings.Contains(raw, "manual-source-type-not-allowed") {
+			t.Fatalf("POST /exceptions with a producer type = %s, want manual-source-type-not-allowed", raw)
 		}
 		raw = s.call(http.MethodGet, "/exceptions?after=case-1", "", http.StatusBadRequest, nil)
 		if !strings.Contains(raw, "unknown-query-parameter") {
@@ -352,6 +369,57 @@ func TestRealEntryPointServesRestAndRelaysToKafka(t *testing.T) {
 		if n := kafkatest.EndOffset(outer, topicEvents); n != 1 {
 			outer.Fatalf("%s holds %d messages after the restart replay, want still 1", topicEvents, n)
 		}
+
+		// Phase 4 (inside the restarted instance's subtest, whose t the restarted
+		// service is bound to): an operator opens a case by hand (ADR 0017). Migration 0010
+		// declared the manual type's policy in the real database; the case commits
+		// with its outbox row, the retry replays, and ExceptionOpened leaves
+		// through the relay carrying the operator.
+		t.Run("a manual open relays ExceptionOpened carrying the operator", func(t *testing.T) {
+			raw := s.call(http.MethodPost, "/exceptions", manualOpenBody, http.StatusCreated, operatorKey("k-manual"))
+			if replay := s.call(http.MethodPost, "/exceptions", manualOpenBody, http.StatusCreated, operatorKey("k-manual")); replay != raw {
+				t.Fatalf("replay = %s, want the stored %s", replay, raw)
+			}
+			var c struct {
+				CaseID     string `json:"caseId"`
+				Severity   string `json:"severity"`
+				Queue      string `json:"queue"`
+				AuditTrail []struct{ Action, Actor string }
+			}
+			if err := json.Unmarshal([]byte(raw), &c); err != nil {
+				t.Fatal(err)
+			}
+			if c.Severity != "MEDIUM" || c.Queue != "ps-manual" || len(c.AuditTrail) != 1 || c.AuditTrail[0].Actor != "ops-amy" {
+				t.Fatalf("case = %s, want the migration 0010 policy and an OPENED entry by ops-amy", raw)
+			}
+			s.call(http.MethodPost, "/exceptions", manualOpenBody, http.StatusConflict, operatorKey("k-manual-2"))
+
+			waitFor(t, 90*time.Second, "the ExceptionOpened fact on "+topicEvents, func() bool {
+				return kafkatest.EndOffset(t, topicEvents) >= 2
+			})
+			for _, topic := range []string{topicEvents, topicAnalytics} {
+				msgs := kafkatest.ReadN(t, topic, 2, 30*time.Second)
+				var env struct {
+					Type    string `json:"type"`
+					Subject string `json:"subject"`
+					Data    struct {
+						SourceType    string          `json:"source_type"`
+						Actor         string          `json:"actor"`
+						SourcePayload json.RawMessage `json:"source_payload"`
+					} `json:"data"`
+				}
+				if err := json.Unmarshal(msgs[1].Value, &env); err != nil {
+					t.Fatalf("%s: not a CloudEvent: %v: %s", topic, err, msgs[1].Value)
+				}
+				if !strings.HasSuffix(env.Type, ".ExceptionOpened") || env.Subject != c.CaseID || env.Data.SourceType != manualSourceType ||
+					env.Data.Actor != "ops-amy" || !strings.Contains(string(env.Data.SourcePayload), `"manual":true`) {
+					t.Fatalf("%s: ExceptionOpened = %s, want the manual case opened by ops-amy", topic, msgs[1].Value)
+				}
+			}
+			if n := kafkatest.EndOffset(t, topicEvents); n != 2 {
+				t.Fatalf("%s holds %d messages, want 2: the replay and the 409 publish nothing", topicEvents, n)
+			}
+		})
 	})
 
 	s.stop()

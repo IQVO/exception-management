@@ -64,8 +64,8 @@ func routerOperations(t *testing.T, router http.Handler) []string {
 
 // TestRouterServesExactlyTheDocumentedOperations is the contract check of a
 // repo without a schemathesis job: every operation of apis/openapi.yaml is
-// routed (including POST /exceptions, whose ONLY documented response is the
-// 405 that says case creation does not exist) and the router serves nothing
+// routed (including POST /exceptions, the operator's manual open of ADR 0017) and
+// the router serves nothing
 // the contract does not document.
 func TestRouterServesExactlyTheDocumentedOperations(t *testing.T) {
 	spec, router := specOperations(t), routerOperations(t, NewRouter(&Server{}))

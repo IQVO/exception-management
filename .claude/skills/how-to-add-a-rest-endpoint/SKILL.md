@@ -40,9 +40,9 @@ Return a sentinel error (`exceptioncase.ErrCaseClosed` style, in
 gate counts every `case` as a mutant), and add the package to the mutation
 gate if it is a new one under `internal/domain/`.
 
-Remember the exclusion of ADR 0001: there is deliberately no
-`POST /exceptions` — every case is opened by a consumed fact, never by an
-operator; REST only triages, assigns and resolves.
+Remember ADR 0001: every case is opened by a consumed fact. The one exception is
+the narrow operator lane `POST /exceptions` (ADR 0017, *Proposed*: manual source
+types only, the operator recorded); do not widen it without a new ADR.
 
 ## 2. Application: define the use case
 

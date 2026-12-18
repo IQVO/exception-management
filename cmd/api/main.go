@@ -136,7 +136,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		inboundhttp.Dependency{Name: "postgres", Check: pool.Ping},
 		inboundhttp.Dependency{Name: "kafka", Check: outboundkafka.NewBrokerCheck(cfg.brokers).Check},
 	)
-	server := buildServer(pool, uow, clock, readiness)
+	server := buildServer(pool, uow, clock, readiness, newCaseMetrics(logger))
 	server.Logger, server.ServiceName = logger, telemetryCfg.serviceName
 	handler := inboundhttp.NewRouter(server)
 	httpServer := &http.Server{
@@ -269,7 +269,7 @@ func awaitRelay(logger *slog.Logger, done <-chan struct{}) {
 
 // buildServer wires the Postgres adapters into the use cases and the use
 // cases into the HTTP adapter: the ONLY place the two sides meet.
-func buildServer(pool *pgxpool.Pool, uow ports.UnitOfWork, clock ports.Clock, readiness *inboundhttp.Readiness) *inboundhttp.Server {
+func buildServer(pool *pgxpool.Pool, uow ports.UnitOfWork, clock ports.Clock, readiness *inboundhttp.Readiness, metrics ports.CaseMetrics) *inboundhttp.Server {
 	cases := postgres.NewCaseRepo(pool)
 	policies := postgres.NewPolicyRepo(pool)
 	events := postgres.NewOutboxPublisher(pool)
@@ -277,6 +277,7 @@ func buildServer(pool *pgxpool.Pool, uow ports.UnitOfWork, clock ports.Clock, re
 	return &inboundhttp.Server{
 		List:         &usecases.ListOpenExceptions{Cases: cases},
 		Get:          &usecases.GetException{Cases: cases},
+		Open:         &usecases.OpenManualException{Cases: cases, Policies: policies, Events: events, IDs: system.CaseIDs{}, Clock: clock, UnitOfWork: uow, Metrics: metrics},
 		Triage:       &usecases.TriageException{Cases: cases, Events: events, Clock: clock, UnitOfWork: uow},
 		Assign:       &usecases.AssignException{Cases: cases, Events: events, Clock: clock, UnitOfWork: uow},
 		Resolve:      &usecases.ResolveException{Cases: cases, Events: events, Clock: clock, UnitOfWork: uow},

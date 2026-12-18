@@ -10,10 +10,12 @@ info:
     return); this API is where operators triage, assign and resolve those
     cases, and where the handling policy per source type is declared.
 
-    There is deliberately **no case creation over REST** (`POST /exceptions`
-    is always a keyed `405`): a case is always a consumed fact, and a
-    repeated fact touches the open case (occurrence
-    count, `lastSeenAt`) instead of opening another. `status` runs
+    A case is a consumed fact, and a repeated fact touches the open case
+    (occurrence count, `lastSeenAt`) instead of opening another. The one
+    exception is the narrow operator lane `POST /exceptions` (ADR 0017,
+    **Proposed**): a person opens a case under a manual source type only, the
+    operator recorded; it never touches a case and never impersonates a
+    producer. `status` runs
     `OPEN -> TRIAGED -> ASSIGNED -> RESOLVED`; `RESOLVED` requires a
     resolution code and is terminal; `escalated` is a flag set by the SLA
     sweeper, never a state and never a blocker.
@@ -25,7 +27,8 @@ info:
     24 hours — a stored answer older than that is deleted by an hourly
     purge and the key is free again (ADR 0015). A
     refusal is replayed only when it is final for the request (ADR 0015): a
-    retryable one (404 `case-not-found`, 409 `concurrent-modification`)
+    retryable one (404 `case-not-found`, 409 `concurrent-modification`, 409
+    `exception-already-open`, 422 `policy-undeclared`)
     releases the key, so a retry executes again. Lists
     are keyset-paged (`limit`, `cursor`) and answer `{items, nextCursor}`.
     Errors are RFC 7807 problem
@@ -132,48 +135,69 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     post:
-      operationId: rejectCreateException
-      x-no-event-reason: "Always answers 405: cases open only from consumed facts (ADR 0001), never over REST."
-      summary: Cases are never created over REST (always 405)
+      operationId: openException
+      summary: Open a case by hand (a manual source type only)
       description: |
-        There is deliberately **no `POST /exceptions`**: every case opens
-        from a consumed fact (ADR 0001), and a repeated fact touches the open
-        case (occurrence count, `lastSeenAt`) instead of opening another.
-        Like every `POST` of the fleet it sits behind the idempotency
-        middleware: the `Idempotency-Key` is demanded first (400
-        `idempotency-key-required` when absent), then the router answers
-        `405 method-not-allowed` naming `GET` as the allowed method. The 405
-        is a deterministic answer and is stored: the same key and request
-        replays it with `Idempotency-Replayed: true`, the same key with a
-        different request is 409 `idempotency-key-reused`.
+        The narrow operator lane of ADR 0017 (**Proposed**: the owner confirms
+        it before release). A person asserts an anomaly no producer will
+        publish. `sourceType` must be a manual source type
+        (`com.warehouse.wes.exception-management.exceptioncase.ManualException`):
+        a producer's type is 422 `manual-source-type-not-allowed`, so a person
+        can never forge a producer's fact. Severity, queue and SLA come from the
+        declared policy of that type (422 `policy-undeclared` when none).
+
+        `X-Actor` is **required** and recorded on the `OPENED` audit entry and
+        on the `ExceptionOpened` event; `system` is refused. The frozen source
+        payload is `{manual: true, opened_by, note, details?}`. The dedup key
+        (`sourceType`, `sourceSubject`, `siteId`) spans a case's whole life
+        (ADR 0002): when a case already owns it the answer is 409
+        `exception-already-open` and nothing changes (a manual open never
+        touches a case). Requires an `Idempotency-Key`, which also seeds the
+        case's source event id: replaying the same key and request returns the
+        stored 201 with `Idempotency-Replayed: true`. Publishes
+        `ExceptionOpened`.
+
+        Every other case still opens from a consumed fact (ADR 0001); there is
+        no MCP or A2A tool for this (read-only charters, ADR 0007, ADR 0009).
       tags: [Exceptions]
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/OperatorHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenExceptionRequest"
+            example:
+              sourceType: com.warehouse.wes.exception-management.exceptioncase.ManualException
+              sourceSubject: bin-A-12
+              siteId: SIM1
+              note: pallet found split across two bins
+              payload:
+                bin: A-12
       responses:
+        "201":
+          description: The case is open.
+          headers:
+            Location:
+              description: The new case, `/exceptions/{caseId}`.
+              schema:
+                type: string
+            Idempotency-Replayed:
+              $ref: "#/components/headers/IdempotencyReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExceptionCase"
         "400":
           $ref: "#/components/responses/BadRequest"
         "409":
           $ref: "#/components/responses/Conflict"
-        "405":
-          description: Case creation does not exist; every case comes from a consumed fact.
-          headers:
-            Allow:
-              description: The methods the resource accepts; always `GET`.
-              schema:
-                type: string
-                enum: [GET]
-            Idempotency-Replayed:
-              $ref: "#/components/headers/IdempotencyReplayed"
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-              example:
-                type: https://errors.exception-management.warehouse-systems.dev/method-not-allowed
-                title: Method not allowed
-                status: 405
-                detail: "there is deliberately no POST /exceptions: every case opens from a consumed fact (ADR 0001)"
-                instance: /exceptions
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "500":
+          $ref: "#/components/responses/InternalError"
 
   /exceptions/{caseId}:
     parameters:
@@ -197,6 +221,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -537,6 +563,21 @@ components:
         type: string
         minLength: 1
         maxLength: 128
+    OperatorHeader:
+      name: X-Actor
+      in: header
+      required: true
+      description: |
+        The operator who asserts the anomaly (an operator id, e.g. `ops-amy`),
+        recorded on the `OPENED` audit entry and the `ExceptionOpened` event.
+        A label, not authentication (fleet decision 2026-09-11). Unlike the
+        optional header of the case commands it is **required** here: absent,
+        blank, `system` or with a NUL byte is 400 `invalid-actor`.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 64
+      example: ops-amy
     ActorHeader:
       name: X-Actor
       in: header
@@ -626,6 +667,14 @@ components:
                 status: 400
                 detail: the X-Actor header must name the operator performing the command, non-blank with no NUL byte
                 instance: /exceptions/case-1/triage-decisions
+            invalidException:
+              summary: A blank subject or note, or a payload that is not an object (POST /exceptions)
+              value:
+                type: https://errors.exception-management.warehouse-systems.dev/invalid-exception
+                title: Exception is invalid
+                status: 400
+                detail: "sourceSubject and note must not be blank, siteId when present must not be blank, and payload when present must be a JSON object"
+                instance: /exceptions
             invalidAssignee:
               summary: Blank assignee
               value:
@@ -738,7 +787,7 @@ components:
                 detail: no such path
                 instance: /nope
     Conflict:
-      description: The case is in the wrong state for the command, another request changed it first, or the Idempotency-Key was already used with a different request (`idempotency-key-reused`; within the 24-hour replay window — past it the key is free again).
+      description: The case is in the wrong state for the command, another request changed it first, a case already owns the dedup key of a manual open, or the Idempotency-Key was already used with a different request (`idempotency-key-reused`; within the 24-hour replay window — past it the key is free again).
       content:
         application/problem+json:
           schema:
@@ -760,6 +809,14 @@ components:
                 status: 409
                 detail: the Idempotency-Key was used with a different request (method, path or body)
                 instance: /exceptions/case-1/resolutions
+            exceptionAlreadyOpen:
+              summary: A case already owns the dedup key (POST /exceptions)
+              value:
+                type: https://errors.exception-management.warehouse-systems.dev/exception-already-open
+                title: A case already exists for this source
+                status: 409
+                detail: "a case already exists for this sourceType, sourceSubject and siteId (the dedup key spans the case's life, ADR 0002); a manual open never touches a case: act on that one or name another sourceSubject"
+                instance: /exceptions
             concurrentModification:
               summary: Another request changed the case between read and write
               value:
@@ -768,6 +825,46 @@ components:
                 status: 409
                 detail: re-fetch the case and retry the command
                 instance: /exceptions/case-1/triage-decisions
+    MethodNotAllowed:
+      description: Any method a path does not serve (a case takes `GET`; its commands are the `POST` sub-resources). `Allow` names the methods it does.
+      headers:
+        Allow:
+          description: The methods the resource accepts.
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://errors.exception-management.warehouse-systems.dev/method-not-allowed
+            title: Method not allowed
+            status: 405
+            detail: the method is not allowed on this resource
+            instance: /exceptions/case-1
+    Unprocessable:
+      description: The source type cannot be opened by hand (`manual-source-type-not-allowed`), or no policy is declared for it (`policy-undeclared`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            manualSourceTypeNotAllowed:
+              summary: A producer's type cannot be asserted by a person
+              value:
+                type: https://errors.exception-management.warehouse-systems.dev/manual-source-type-not-allowed
+                title: The source type cannot be opened by hand
+                status: 422
+                detail: "sourceType must be an operator-lane type (com.warehouse.wes.exception-management.exceptioncase.ManualException); a producer's fact cannot be asserted by a person"
+                instance: /exceptions
+            policyUndeclared:
+              summary: The manual type has no policy yet
+              value:
+                type: https://errors.exception-management.warehouse-systems.dev/policy-undeclared
+                title: No policy is declared for the source type
+                status: 422
+                detail: "declare the policy of the source type (PUT /exception-policies/{sourceType}) before opening a case under it"
+                instance: /exceptions
     InternalError:
       description: Unexpected server error.
       content:
@@ -808,6 +905,38 @@ components:
         action: { type: string, description: "One of OPENED, TOUCHED, TRIAGED, ASSIGNED, ESCALATED, RESOLVED, AUTO_RESOLVED." }
         actor: { type: string, description: "The operator id, the policy id or `system`." }
         at: { type: string, format: date-time }
+
+    OpenExceptionRequest:
+      type: object
+      additionalProperties: false
+      required: [sourceType, sourceSubject, note]
+      properties:
+        sourceType:
+          type: string
+          enum: [com.warehouse.wes.exception-management.exceptioncase.ManualException]
+          description: A manual source type (the operator-lane allow-list, ADR 0017); a producer's type is 422.
+        sourceSubject:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '\S'
+          description: What the anomaly is about (a bin, a pallet, a dock door); with `sourceType` and `siteId` it is the dedup key.
+        siteId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '\S'
+          description: The site, when the anomaly has one.
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          pattern: '\S'
+          description: What the operator saw; frozen in the case's source payload.
+        payload:
+          type: object
+          additionalProperties: true
+          description: Optional structured details, frozen in the source payload under `details`.
 
     TriageRequest:
       type: object

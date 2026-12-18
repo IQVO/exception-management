@@ -14,8 +14,8 @@ It owns the `ExceptionCase` aggregate and the versioned `ExceptionPolicy`
 per source type (severity, queue, SLA, declarative auto-resolve rules). It
 does **not** own the source facts — it keeps frozen local copies of the
 consumed payloads and never calls a sibling over REST or MCP; cases open
-only from consumed facts (ADR 0001), which is why `POST /exceptions`
-deliberately does not exist. Downstream consumers of
+from consumed facts (ADR 0001) — plus, in the narrow operator lane of ADR 0017
+(*Proposed*), `POST /exceptions` under a manual source type only. Downstream consumers of
 `warehouse.exception-management.events`: the operator consoles and the
 fleet's analytics; `warehouse-ops-agent` reads it through the MCP tools.
 Hexagonal Go, Postgres, REST, Kafka (CloudEvents 1.0).
@@ -322,7 +322,7 @@ below is declared at the same path in `apis/openapi.yaml`.
 | Method | Path | Purpose | Success |
 |---|---|---|---|
 | `GET` | `/exceptions?status=&queue=&site=&sourceType=&limit=&cursor=` | List cases, newest first, one keyset page (`{items, nextCursor}`; empty is `200 {"items":[]}`) | `200` |
-| `POST` | `/exceptions` | **deliberately absent**: permanent `405` with `Allow: GET` — every case opens from a consumed fact (ADR 0001); keyed like every `POST` (no key is `400` first, the `405` replays) | `405` |
+| `POST` | `/exceptions` | OpenException: an operator opens a case by hand under a **manual source type only** (ADR 0017, *Proposed*: the owner confirms it before release); `X-Actor` required and recorded; never touches a case (`409 exception-already-open`); keyed like every `POST` | `201` + `Location` |
 | `GET` | `/exceptions/{caseId}` | Get one case | `200` |
 | `POST` | `/exceptions/{caseId}/triage-decisions` | TriageException (records its actor) | `200` |
 | `POST` | `/exceptions/{caseId}/assignments` | AssignException | `200` |
@@ -348,10 +348,10 @@ row never answers a replay (the age guard on the store's lookup), the key
 is free again, and a background purge deletes the dead rows hourly in
 batches of 500 (`FOR UPDATE SKIP LOCKED`, never blocks a request). Every
 problem type has a replay class (ADR 0015):
-a FINAL refusal (validation, the permanent `405`, `case-already-resolved`,
+a FINAL refusal (validation, `manual-source-type-not-allowed`, `case-already-resolved`,
 the key problems) is stored and replayed like a success; a RETRYABLE one
-(`404 case-not-found` — the opening fact may not be consumed yet — and
-`409 concurrent-modification`) is NOT stored: the key is released, a retry
+(`404 case-not-found` — the opening fact may not be consumed yet —,
+`409 concurrent-modification`, `409 exception-already-open` and `422 policy-undeclared`) is NOT stored: the key is released, a retry
 under the same key executes again, and a different body under the released
 key is a new request. A `5xx` is rolled back and never stored.
 

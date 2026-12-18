@@ -48,7 +48,8 @@ func NewCaseMetrics() (*CaseMetrics, error) {
 		metric.WithDescription("Consumed facts handled by the open-or-touch decision, by outcome: opened (a new case), "+
 			"touched (an existing case's occurrence went up), replayed (the opening event again, a no-op) or "+
 			"rejected (reason is the problem slug: policy-undeclared, invalid-fact, concurrent-modification, "+
-			"open-case-exists, internal-error). A rising touched share means one condition keeps recurring on "+
+			"open-case-exists, manual-source-type-not-allowed, exception-already-open, invalid-actor, internal-error). "+
+			"A manual open (POST /exceptions, ADR 0017) counts here too: opened or replayed, or rejected. A rising touched share means one condition keeps recurring on "+
 			"the same subject; a rising policy-undeclared means a producer emits a source type nobody declared "+
 			"a policy for (a configuration gap); a rising internal-error or concurrent-modification means the "+
 			"service itself is failing to take facts in."),

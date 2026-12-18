@@ -43,8 +43,8 @@ func TestMigrationsApplyAndAreIdempotent(t *testing.T) {
 		}
 	}
 	var version int
-	if err := conn.QueryRow(ctx, `SELECT version FROM schema_migrations`).Scan(&version); err != nil || version != 9 {
-		t.Fatalf("schema_migrations version = %d %v, want 9", version, err)
+	if err := conn.QueryRow(ctx, `SELECT version FROM schema_migrations`).Scan(&version); err != nil || version != 10 {
+		t.Fatalf("schema_migrations version = %d %v, want 10", version, err)
 	}
 }
 

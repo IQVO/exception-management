@@ -28,8 +28,9 @@ section.
 | [0012](/docs/adr/0012-held-stock-exception-cases) | held-stock exception cases — one case per held unit, auto-resolved on disposition | Accepted (2026-11-12) |
 | [0013](/docs/adr/0013-analytics-read-side) | the analytics read side — analytics twin topic, projector, analytical database, reports | Accepted (2026-11-14, recorded retroactively; built 2026-10-21) |
 | [0014](/docs/adr/0014-adopt-the-fleet-observability-standard) | adopt the fleet observability standard — Tier 1 telemetry in every binary, one Tier 2 counter | Accepted (2026-11-14) |
-| [0015](/docs/adr/0015-every-problem-type-has-a-replay-class) | every problem type has a replay class; a retryable refusal is not stored | Accepted (2026-11-20); amended 2026-11-21, 2026-11-22 |
+| [0015](/docs/adr/0015-every-problem-type-has-a-replay-class) | every problem type has a replay class; a retryable refusal is not stored | Accepted (2026-11-20); amended 2026-11-21, 2026-11-22, 2026-12-13 |
 | [0016](/docs/adr/0016-wcs-facts-open-cases) | WCS facts open cases — held containers and failed transport orders from material-flow-control | Accepted (2026-12-04) |
+| [0017](/docs/adr/0017-manual-case-opening-narrow-lane) | a person can open a case by hand — the narrow operator lane | **Proposed** (2026-12-13); owner confirmation required |
 | [0018](/docs/adr/0018-staged-hold-shortfall-cases) | a receiving-hold shortfall opens a case per receipt line | Accepted (2026-12-13) |
 | [0019](/docs/adr/0019-overdue-acknowledgement-escalates) | an overdue acknowledgement escalates its case; a case resolved before the deadline is superseded by a new one | Accepted (2026-12-13) |
 | [0020](/docs/adr/0020-storage-position-block-cases) | a blocked storage position opens a case keyed by block id; its release auto-resolves it | Accepted (2026-12-13) |

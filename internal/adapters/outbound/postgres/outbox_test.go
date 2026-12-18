@@ -102,3 +102,27 @@ func mustData(t *testing.T, e exceptioncase.Event) any {
 	}
 	return data
 }
+
+// ADR 0017: ExceptionOpened carries the actor: the system for a consumed fact
+// (including a fact built without one), the operator for a manual open.
+func TestOpenedWireShapeCarriesTheActor(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		actor shared.Actor
+		want  string
+	}{
+		"the zero actor is a consumed fact": {shared.Actor{}, "system"},
+		"the system":                        {shared.System(), "system"},
+		"an operator":                       {shared.Actor{Kind: shared.ActorOperator, Name: "ops-amy"}, "ops-amy"},
+	} {
+		fact := openedFact(t, "")
+		fact.Actor = tc.actor
+		data, err := caseFactData(fact)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := asJSON(t, data)["actor"]; got != tc.want {
+			t.Errorf("%s: actor = %v, want %q", name, got, tc.want)
+		}
+	}
+}

@@ -82,3 +82,7 @@ The inbound set above is the v1 set. At `origin/develop`, `apis/asyncapi.yaml` d
 The four "after the producer promotions" types are on the producers' integration topics (fulfillment-execution `apis/asyncapi.yaml:58,70-71`; inventory-storage `apis/asyncapi.yaml:170-172,205-206`).
 The analytics copies are built: `cmd/exceptions-projector` is the projector (`internal/adapters/outbound/kafka/encoder.go:24-29`, `internal/adapters/inbound/kafka/analytics_consumer.go`).
 `PathUnderstaffed` and `TransferStuckDetected` are still not consumed (`git grep` finds no consumer under `cmd/` or `internal/`). The current picture is `docs/docs/ddd/bounded-context-canvas.md` and `context-map.md`.
+
+## Amendment (2026-12-13): the manual-creation exclusion is revisited
+
+The "Explicitly excluded (v1)" bullet *Manual case creation (`POST /exceptions`)* is the decision [ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane) proposes to supersede with a narrow operator lane (manual source types only, the operator recorded). The text above stands as the record of 2026-10-20; ADR 0017 is the dated pointer forward and is **Proposed** until the owner confirms it.

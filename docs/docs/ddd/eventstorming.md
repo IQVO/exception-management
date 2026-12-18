@@ -123,5 +123,5 @@ flowchart TB
 
 - *Case reopened* — rejected for v1 (ADR 0001/0002); a reopening need
   materialises as a new fact → new case.
-- *Case created manually* — rejected for v1; every case is a fact.
+- *Case created manually* — rejected for v1; every case is a fact. Revisited by [ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane) (*Proposed*): `OpenManualException`, manual source types only, the operator recorded.
 - *Associate paged* — external channel, would need an ACL (ADR 0001).

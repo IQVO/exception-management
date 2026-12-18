@@ -1,9 +1,11 @@
 package http
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/claudioed/exception-management/internal/application/usecases"
+	"github.com/claudioed/exception-management/internal/domain/exceptioncase"
 )
 
 // handleGetException backs GET /exceptions/{caseId}.
@@ -50,6 +52,43 @@ func (s *Server) handleTriageException(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toCase(usecases.CaseView(c)))
+}
+
+// handleOpenException backs POST /exceptions (ADR 0017): an operator opens a
+// case by hand under a manual source type. X-Actor is required (the operator
+// is recorded on the audit entry and the event; a label, not authentication),
+// and the Idempotency-Key seeds the case's source event id so a retry replays.
+func (s *Server) handleOpenException(w http.ResponseWriter, r *http.Request) {
+	var body openBody
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	in := usecases.ManualOpen{
+		SourceType:     body.SourceType,
+		SourceSubject:  body.SourceSubject,
+		Note:           body.Note,
+		IdempotencyKey: r.Header.Get(IdempotencyKeyHeader),
+		Actor:          r.Header.Get("X-Actor"),
+	}
+	if body.SiteID != nil {
+		in.SiteID = *body.SiteID // blank-ish is refused by the dedup key
+	}
+	if len(body.Payload) > 0 {
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(body.Payload, &obj); err != nil || obj == nil {
+			writeError(w, r, exceptioncase.ErrEmptySourcePayload)
+			return
+		}
+		in.Details = body.Payload
+	}
+	c, err := s.Open.Execute(r.Context(), in)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Location", "/exceptions/"+c.ID())
+	writeJSON(w, http.StatusCreated, toCase(usecases.CaseView(c)))
 }
 
 // handleAssignException backs POST /exceptions/{caseId}/assignments: gives the

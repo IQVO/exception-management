@@ -10,10 +10,11 @@ sidebar_position: 1
 The application layer (`internal/application/usecases`) is thin: each use
 case enforces one cross-aggregate rule, loads what it needs through the
 ports, saves inside one unit of work and returns the events for the outbox.
-Fourteen use cases are listed below, plus two thin wrappers that claim the
+Fifteen use cases are listed below, plus two thin wrappers that claim the
 CloudEvents id before calling one of them (`ConsumeFact` and
-`ConsumeCorrelation`, `consume_fact.go`). There is no use case that creates
-a case from REST and none that reopens a resolved case.
+`ConsumeCorrelation`, `consume_fact.go`). The only use case that creates a case
+from REST is the narrow operator lane `OpenManualException` ([ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed*); none
+reopens a resolved case.
 
 ## Consumer-driven use cases
 
@@ -142,6 +143,18 @@ handling policy (severity, queue, `slaMinutes`, optional
 history is append-only. Raises `ExceptionPolicyDeclared`. A redeclare
 racing another writer of the same next version is
 `409 concurrent-modification`.
+
+### 15. `OpenManualException` (`open_manual.go`)
+
+`POST /exceptions` with `{sourceType, sourceSubject, siteId?, note, payload?}` and a required
+`X-Actor`: an operator opens a case by hand ([ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed*). The source type must be on the
+manual allow-list (`ManualSourceTypes`; `422 manual-source-type-not-allowed` otherwise, so a
+person never forges a producer's fact) and have a declared policy (`422 policy-undeclared`).
+The `Idempotency-Key` seeds the `source_event_id`, so a retry replays the case. A case that
+already owns the dedup key (open or resolved) is never touched: `409 exception-already-open`.
+`exceptioncase.OpenManual` records the operator on the `OPENED` audit entry and on
+`ExceptionOpened` (`actor`); the frozen payload carries `{manual: true, opened_by, note}`. Counted
+on the Tier 2 counter like a consumed fact.
 
 ## Read use cases
 
