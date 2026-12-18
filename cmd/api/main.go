@@ -32,9 +32,10 @@
 //	YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP
 //	DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP
 //	OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP
+//	ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP
 //	                          REQUIRED. Each consumer's group id
 //	                          (.claude/rules/integration-events.md)
-//	MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE  off (default) | on: the opt-in twelfth consumer (ADR 0016);
+//	MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE  off (default) | on: the opt-in thirteenth consumer (ADR 0016);
 //	                          with on, MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP is REQUIRED too
 //	HTTP_ADDR                 listen address (default :8080)
 //	OUTBOX_RELAY_INTERVAL     relay poll interval (Go duration or seconds, default 1s)
@@ -155,10 +156,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	// context and is awaited bounded on both shutdown paths.
 	purgeDone := startIdempotencyPurge(ctx, postgres.NewIdempotencyStore(pool), logger)
 
-	// The inbound side: eleven consumers (each under its pinned group id)
+	// The inbound side: twelve consumers (each under its pinned group id)
 	// and the SLA sweep ticker. A consumer death lands on errCh: run
 	// returns it, the process exits non-zero, the pod restarts.
-	errCh := make(chan error, 12)
+	errCh := make(chan error, errChannelCapacity(cfg))
 	go func() {
 		logger.Info("http server listening", "addr", cfg.httpAddr)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

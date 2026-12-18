@@ -371,7 +371,7 @@ func TestRealEntryPointServesRestAndRelaysToKafka(t *testing.T) {
 		}
 
 		// Phase 4 (inside the restarted instance's subtest, whose t the restarted
-		// service is bound to): an operator opens a case by hand (ADR 0017). Migration 0008
+		// service is bound to): an operator opens a case by hand (ADR 0017). Migration 0010
 		// declared the manual type's policy in the real database; the case commits
 		// with its outbox row, the retry replays, and ExceptionOpened leaves
 		// through the relay carrying the operator.
@@ -390,7 +390,7 @@ func TestRealEntryPointServesRestAndRelaysToKafka(t *testing.T) {
 				t.Fatal(err)
 			}
 			if c.Severity != "MEDIUM" || c.Queue != "ps-manual" || len(c.AuditTrail) != 1 || c.AuditTrail[0].Actor != "ops-amy" {
-				t.Fatalf("case = %s, want the migration 0008 policy and an OPENED entry by ops-amy", raw)
+				t.Fatalf("case = %s, want the migration 0010 policy and an OPENED entry by ops-amy", raw)
 			}
 			s.call(http.MethodPost, "/exceptions", manualOpenBody, http.StatusConflict, operatorKey("k-manual-2"))
 

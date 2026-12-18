@@ -6,10 +6,10 @@ import (
 )
 
 // Legacy unchanged (ADR 0016): with MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE
-// unset the deployment boots exactly as before — the eleven pinned groups
+// unset the deployment boots exactly as before — the twelve pinned groups
 // stay mandatory, the new group is NOT required and no material-flow-control
 // consumer is wanted.
-func TestMFCExceptionsMode_UnsetBootsTheElevenConsumers(t *testing.T) {
+func TestMFCExceptionsMode_UnsetBootsTheTwelveConsumers(t *testing.T) {
 	setMandatoryEnv(t)
 	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE", "")
 	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP", "")
@@ -20,8 +20,8 @@ func TestMFCExceptionsMode_UnsetBootsTheElevenConsumers(t *testing.T) {
 	if cfg.mfcExceptions {
 		t.Fatal("mode unset must keep the consumer off")
 	}
-	if len(cfg.consumerGroups) != 11 || len(consumerGroupEnvs) != 11 {
-		t.Fatalf("groups = %d / %d, want the eleven current ones", len(cfg.consumerGroups), len(consumerGroupEnvs))
+	if len(cfg.consumerGroups) != 12 || len(consumerGroupEnvs) != 12 {
+		t.Fatalf("groups = %d / %d, want the twelve current ones", len(cfg.consumerGroups), len(consumerGroupEnvs))
 	}
 	if got := wcsConsumerCount(cfg); got != 0 {
 		t.Fatalf("wcs consumers = %d, want 0", got)
@@ -59,5 +59,31 @@ func TestMFCExceptionsMode_UnknownValueFailsClosed(t *testing.T) {
 	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE", "maybe")
 	if _, err := loadBootConfig(); err == nil || !strings.Contains(err.Error(), "MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE") {
 		t.Fatalf("err = %v, want it to name the mode variable", err)
+	}
+}
+
+// errCh holds one error per possible sender without blocking: every
+// consumer buildConsumers starts (the twelve pinned ones, plus the
+// opt-in material-flow-control one when on), the HTTP server and the
+// outbox relay. An undersized channel blocks a dying goroutine and turns
+// a clean stop into a drain-deadline WARN.
+func TestErrChannelCapacityCoversEverySender(t *testing.T) {
+	setMandatoryEnv(t)
+	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE", "")
+	off, err := loadBootConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := errChannelCapacity(off); got != 12+2 {
+		t.Errorf("capacity with the opt-in consumer off = %d, want 14", got)
+	}
+	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE", "on")
+	t.Setenv("MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP", "g-mfc")
+	on, err := loadBootConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := errChannelCapacity(on); got != 13+2 {
+		t.Errorf("capacity with the opt-in consumer on = %d, want 15", got)
 	}
 }

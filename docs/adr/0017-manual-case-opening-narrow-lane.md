@@ -35,7 +35,7 @@ A narrow lane, REST only, that cannot impersonate a producer.
    manual-source-type-not-allowed`: a person can never forge a fact a
    producer context owns, and the auto-resolve rules, consumers and
    producer-specific routing keep meaning "a producer said so".
-3. **The policy is data.** Migration `0008_manual_exception_policy` declares
+3. **The policy is data.** Migration `0010_manual_exception_policy` declares
    version 1 of the manual type's policy (severity, queue, SLA). Without it the
    endpoint answers `422 policy-undeclared`. Operators redeclare through the
    existing policy API (append-only versions, ADR 0002).
@@ -97,7 +97,7 @@ build checks against the catalogue.
 
 - **Confirm or reject the lane itself** (who may assert an anomaly: anyone who
   can reach the REST API, as a labelled operator).
-- **Confirm the placeholders** of migration 0008: severity `MEDIUM`, queue
+- **Confirm the placeholders** of migration 0010: severity `MEDIUM`, queue
   `ps-manual`, SLA `120` minutes, and that the queue is staffed.
 - **Confirm the allow-list** (one type today) and who may extend it.
 

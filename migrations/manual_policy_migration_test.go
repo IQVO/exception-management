@@ -13,7 +13,7 @@ import (
 // one manual source type. Placeholders the owner confirms; operators
 // redeclare through the policy API (append-only versions).
 func TestManualPolicyMigration_DeclaresThePlaceholderRow(t *testing.T) {
-	up, err := migrations.FS.ReadFile("0008_manual_exception_policy.up.sql")
+	up, err := migrations.FS.ReadFile("0010_manual_exception_policy.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestManualPolicyMigration_DeclaresThePlaceholderRow(t *testing.T) {
 	if !strings.Contains(sql, "ON CONFLICT (source_type, version) DO NOTHING") {
 		t.Error("up migration must be re-runnable (ON CONFLICT DO NOTHING)")
 	}
-	down, err := migrations.FS.ReadFile("0008_manual_exception_policy.down.sql")
+	down, err := migrations.FS.ReadFile("0010_manual_exception_policy.down.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

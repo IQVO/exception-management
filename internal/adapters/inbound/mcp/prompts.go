@@ -18,7 +18,7 @@ const triageCaseloadSOP = `You are helping an operator triage the exception case
 Procedure:
 1. Call get_sla_report to see how the open caseload sits against its SLA clocks: open_cases, breached (open cases past their sla_due_at), escalated, and the by_severity / by_queue breakdowns. Breached and escalated counts are where attention is most urgent.
 2. For the queues or severities that carry the breaches, call list_open_exceptions narrowed by queue (and status) to see the individual cases, newest opened first. occurrence_count tells you how often the same exception happened — a high count on one case is a repeating problem, not many problems.
-3. Read the cases that matter with get_exception (the case id starts with case-): the frozen source_payload of the opening fact, the assignee when one exists, and the audit trail of accepted transitions.
+3. Read the cases that matter with get_exception (the case id starts with case-): the frozen source_payload of the opening fact (except StagedHoldShortfall, whose open case records the latest shortfall's payload (ADR 0018)), the assignee when one exists, and the audit trail of accepted transitions.
 4. Call get_exception_policies to check what the declared policy says per source type: the severity and queue a new case opens with, sla_minutes, and the auto_resolve rule — a case may resolve itself when its correlated event arrives within the window, so do not recommend manual work on a case that is about to auto-resolve.
 
 Interpretation:

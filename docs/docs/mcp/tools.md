@@ -74,7 +74,8 @@ List the exception cases, newest opened first, narrowed by the optional filters.
 its dedup identity (`source_type`, `source_subject`, `site_id`), `status` (`OPEN`, `TRIAGED`,
 `ASSIGNED`, `RESOLVED`), `severity`, `queue`, `occurrence_count` (how often the same problem
 happened), the `escalated` flag, `assignee` when one exists, the SLA clock (`sla_minutes`,
-`sla_due_at`), the frozen `source_payload` of the opening fact and the `audit` trail.
+`sla_due_at`), the frozen `source_payload` of the opening fact (except `StagedHoldShortfall`, whose open
+case records the latest shortfall's payload, ADR 0018) and the `audit` trail.
 
 - Input: `status` (optional), `queue` (optional), `site_id` (optional), `source_type` (optional) —
   omitted means no narrowing; `status` omitted means every status, resolve activity is part of the

@@ -1,7 +1,8 @@
 // Package exceptioncase holds the ExceptionCase aggregate (ADR 0002): one
 // owned anomaly with a fixed status machine (OPEN -> TRIAGED -> ASSIGNED ->
 // RESOLVED, ESCALATED a flag), a dedup key with occurrence counting, an SLA
-// clock, a frozen copy of the source payload and an audit trail that grows
+// clock, a frozen copy of the source payload (refreshed on touch only for a
+// StagedHoldShortfall open case, ADR 0018) and an audit trail that grows
 // by exactly one entry per accepted transition. Pure Go: no I/O, no clock
 // reads; it imports nothing outside internal/domain.
 package exceptioncase
@@ -272,7 +273,8 @@ func (c *Case) BreachesAt(now time.Time) bool { return !now.Before(c.SLADueAt())
 // SourceEventID returns the CloudEvents id of the fact that opened the case.
 func (c *Case) SourceEventID() string { return c.sourceEventID }
 
-// SourcePayload returns a copy of the frozen source payload.
+// SourcePayload returns a copy of the source payload: frozen at open, except
+// a case touched through TouchWithPayload (ADR 0018).
 func (c *Case) SourcePayload() []byte { return bytes.Clone(c.sourcePayload) }
 
 // ResolutionCode returns the resolution code ("" until resolved).

@@ -55,7 +55,7 @@ is visible on the case, not on the wire. Outbox rows the encoder refuses, or tha
 ## Consumed
 
 Seventeen case sources, two held-stock closing facts and one correlation fact (twenty types), read by
-eleven consumers, each under its pinned consumer group. Dispatch is on
+twelve consumers, each under its pinned consumer group. Dispatch is on
 the FULL type; every other type on those topics is ignored (commit past).
 
 | Type | Topic | Consumer group env |
@@ -68,6 +68,9 @@ the FULL type; every other type on those topics is ignored (commit past).
 | `com.warehouse.wes.network-fulfillment.networkorder.OrphanedHoldCancelled` | `warehouse.network-fulfillment.events` | `NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP` |
 | `com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` |
 | `com.warehouse.wms.inventory-storage.stock.ItemUnlocated` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` |
+| `com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` |
+| `com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked` | `warehouse.asrs-control.events` | `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP` (ADR 0020) |
+| `com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked` | `warehouse.asrs-control.events` | `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP` (auto-resolve) |
 | `com.warehouse.wms.inventory-storage.stock.StockHeld` | `warehouse.inventory.events` | `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` ([ADR 0012](/docs/adr/0012-held-stock-exception-cases): one case per held unit) |
 | `com.warehouse.wms.inventory-storage.stock.StockReleased` | `warehouse.inventory.events` | `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` (auto-resolve, released note) |
 | `com.warehouse.wms.inventory-storage.stock.StockDispositioned` | `warehouse.inventory.events` | `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` (auto-resolve; `REWORK` keeps the case open) |

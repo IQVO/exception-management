@@ -137,7 +137,7 @@ func TestPostgresPostsAreKeyedReplayedAndConflict(t *testing.T) {
 		t.Fatalf("same key, other route = %d %s, want 409 idempotency-key-reused", status, body)
 	}
 
-	// POST /exceptions: the keyed, stored, replayed 201 (migration 0008
+	// POST /exceptions: the keyed, stored, replayed 201 (migration 0010
 	// declared the manual type's policy in the real database).
 	const open = `{"sourceType":"com.warehouse.wes.exception-management.exceptioncase.ManualException","sourceSubject":"bin-A-12","note":"pallet split"}`
 	post := func(key string) (int, string, http.Header) {

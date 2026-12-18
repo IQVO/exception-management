@@ -16,7 +16,7 @@ import (
 
 // ManualExceptionType is the one source type an operator may open a case
 // under (ADR 0017). It is NOT a producer's type: a person can never forge a
-// fact a producer context owns. Its policy row comes from migration 0008.
+// fact a producer context owns. Its policy row comes from migration 0010.
 const ManualExceptionType = "com.warehouse.wes.exception-management.exceptioncase.ManualException"
 
 var (

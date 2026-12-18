@@ -31,7 +31,8 @@ A consumer deduplicates the fact on the CloudEvents `id` and the case on the ded
 
 - First occurrence → **open**: severity, queue and `sla_minutes` come from the current
   `ExceptionPolicy` version for that source type; the opening payload is **frozen** onto the case
-  (`source_payload`) — the evidence chain.
+  (`source_payload`) — the evidence chain (except `StagedHoldShortfall`, whose open case records the
+  latest shortfall's payload, ADR 0018).
 - Repeat occurrence → **touch**: `occurrence_count + 1`, `last_seen_at` moved. This is why a CPT
   miss that re-fires on every sweep tick is one case getting louder, not N cases.
 - A fact for a source type with no declared policy is skipped (WARN, commit past) — that is a

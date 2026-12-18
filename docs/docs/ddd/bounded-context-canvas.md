@@ -82,8 +82,9 @@ ops-agent work cases instead of raw events.
 | `warehouse.order-management.events` | `...order.OrderRepromised` — `ORDER_CORRELATION_CONSUMER_GROUP`; **correlation only, never a case source** | Conformist |
 | `warehouse.returns-processing.events` | `...returnreceipt.UnexpectedReturnReceived` — `RETURNS_EXCEPTIONS_CONSUMER_GROUP` | Conformist |
 | `warehouse.inbound-receiving.events` | `...receipt.CartonDiscrepancyRaised` — `CARTON_DISCREPANCY_CONSUMER_GROUP` | Conformist |
-| `warehouse.inventory.events` | `...bin.DiscrepancyDetected`, `...stock.ItemUnlocated` — `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` | Conformist |
+| `warehouse.inventory.events` | `...bin.DiscrepancyDetected`, `...stock.ItemUnlocated`, `...stock.StagedHoldShortfall` — `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` | Conformist |
 | `warehouse.inventory.events` (second group) | `...stock.StockHeld` (opens), `...stock.StockReleased`, `...stock.StockDispositioned` (close) — `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` (ADR 0012) | Conformist |
+| `warehouse.asrs-control.events` | `...positionblock.StoragePositionBlocked` (opens), `...StoragePositionUnblocked` (closes) — `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP` | Conformist |
 | `warehouse.yard-management.events` | `...yardvisit.VisitRejected`, `...trailer.SealExceptionRaised`, `...trailer.TrailerDwellExceeded`, `...yardcheck.YardCheckClosed` — `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP` | Conformist |
 | `warehouse.dock-scheduling.events` | `...dockappointment.DockAppointmentNoShow` — `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP` | Conformist |
 | `warehouse.outbound-shipping.events` | `...shippingpackage.PackageMissedLoad` — `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP` | Conformist |
@@ -117,7 +118,7 @@ correlated fact, work unit ref, policy version — each defined on
   code and is terminal; a fact after resolution touches, never reopens.
 - Every transition records its actor (operator, policy id or `system`).
 - The case holds a frozen copy of the source payload, never a reference to
-  re-fetch.
+  re-fetch (except StagedHoldShortfall, whose open case records the latest shortfall's payload (ADR 0018)).
 - Auto-resolve is a declarative policy rule ("close when `<type>` arrives
   with the same subject within N minutes"), never agent-initiated; the
   ops-agent stays zero-write.
