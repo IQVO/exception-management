@@ -3,8 +3,6 @@ package exceptioncase_test
 import (
 	"bytes"
 	"errors"
-	"reflect"
-	"slices"
 	"testing"
 	"time"
 
@@ -14,32 +12,53 @@ import (
 	"github.com/claudioed/exception-management/internal/domain/shared"
 )
 
-// modelEvent is one domain event the model expects the aggregate to have raised.
-type modelEvent struct {
-	name    string
-	version int64
+// The case model test (STANDARD section 2). The model below is written from the documented rules (ADR 0002 and the
+// method comments), not from the aggregate's code: a status enum, counters, the audit entries and the full domain
+// events each accepted command must add, and the error each refused command must return, predicted in the order the
+// rules are documented. Every step compares every getter, the snapshot and the pending events with the model, so a
+// refused command that changes anything fails at once.
+
+const (
+	pbtCaseID  = "case-1"
+	pbtEventID = "ev-1"
+	pbtType    = "com.warehouse.wes.x.y.Z"
+)
+
+// brt is a non-UTC zone: commands sometimes arrive stamped in it, and the aggregate must record UTC.
+var brt = time.FixedZone("BRT", -3*60*60)
+
+func pbtKey(t *rapid.T, subject string) shared.DedupKey {
+	k, err := shared.NewDedupKey(pbtType, subject, "")
+	if err != nil {
+		t.Fatalf("key: %v", err)
+	}
+	return k
 }
 
-// caseModel is the oracle for a Case: what the status machine, the occurrence counter, the audit trail and the
-// event list must be after every accepted (or refused) command, written from the documented rules, not from the code.
+// modelAuto is the auto-resolution evidence the model expects.
+type modelAuto struct{ rule, typ, id string }
+
+// caseModel is the oracle for one Case.
 type caseModel struct {
-	status    exceptioncase.Status
-	severity  shared.Severity
-	queue     string
-	assignee  string
-	escalated bool
-	occ       int64
-	version   int64
-	openedAt  time.Time
-	lastSeen  time.Time
-	sla       int64
-	payload   []byte
-	actions   []string
-	events    []modelEvent
-	code      string
-	rootCause string
-	note      string
-	resolveAt time.Time
+	key        shared.DedupKey
+	status     exceptioncase.Status
+	severity   shared.Severity
+	queue      string
+	assignee   string
+	escalated  bool
+	occ        int64
+	version    int64
+	openedAt   time.Time
+	lastSeen   time.Time
+	sla        int64
+	payload    []byte
+	code       string
+	rootCause  string
+	note       string
+	resolvedAt time.Time
+	auto       *modelAuto
+	audit      []exceptioncase.AuditEntry
+	events     []exceptioncase.Event
 }
 
 func (m *caseModel) closed() bool { return m.status == exceptioncase.StatusResolved }
@@ -47,444 +66,430 @@ func (m *caseModel) due() time.Time {
 	return m.openedAt.Add(time.Duration(m.sla) * time.Minute)
 }
 
-// accept records one accepted transition: version + 1, one audit entry, and (for the ones that raise) one event.
-func (m *caseModel) accept(action, event string) {
+func (m *caseModel) header(at time.Time) exceptioncase.Header {
+	return exceptioncase.Header{Case: pbtCaseID, Version: m.version, At: at.UTC()}
+}
+
+// accept records one accepted transition: version + 1, one audit entry and, when ev is non-nil, the event built
+// for the new version.
+func (m *caseModel) accept(action string, actor shared.Actor, at time.Time, ev func() exceptioncase.Event) {
 	m.version++
-	m.actions = append(m.actions, action)
-	if event != "" {
-		m.events = append(m.events, modelEvent{event, m.version})
+	m.audit = append(m.audit, exceptioncase.AuditEntry{Action: action, Actor: actor, At: at.UTC()})
+	if ev != nil {
+		m.events = append(m.events, ev())
 	}
 }
 
-type pbtOption[T any] struct {
-	v  T
+// Generator tables. Each entry carries the validity facts the documented rules look at, so the model predicts the
+// refusal without calling the shared helpers the aggregate calls.
+type pbtSev struct {
+	v  shared.Severity
+	ok bool
+}
+
+type pbtText struct {
+	v     string
+	blank bool // empty or only white space (ECMA-262 spaces included)
+	nul   bool
+}
+
+func (x pbtText) valid() bool { return !x.blank && !x.nul }
+
+type pbtCode struct {
+	v    string
+	text bool // non-blank, no NUL
+	code bool // ^[A-Z0-9_]+$
+}
+
+type pbtActor struct {
+	v  shared.Actor
 	ok bool
 }
 
 var (
-	pbtSeverities = []pbtOption[shared.Severity]{
+	pbtSeverities = []pbtSev{
 		{shared.SeverityLow, true}, {shared.SeverityMedium, true}, {shared.SeverityHigh, true}, {shared.SeverityCritical, true},
 		{"", false}, {"low", false}, {"URGENT", false},
 	}
-	pbtTexts = []pbtOption[string]{
-		{"ps-main", true}, {"ps-2", true}, {"amy", true}, {"", false}, {"  ", false}, {"\u00a0\ufeff\t", false},
+	pbtTexts = []pbtText{
+		{"ps-main", false, false}, {"ps-2", false, false}, {"amy", false, false}, {"x", false, false},
+		{"", true, false}, {"  ", true, false}, {"\u00a0\ufeff\t", true, false}, {"ps\x00", false, true},
 	}
-	pbtCodes = []pbtOption[string]{
-		{"FIXED", true}, {"ROOT_1", true}, {"fixed", false}, {"A B", false}, {"", false}, {"A\n", false},
+	pbtCodes = []pbtCode{
+		{"FIXED", true, true}, {"ROOT_1", true, true}, {"9", true, true},
+		{"fixed", true, false}, {"A B", true, false}, {"A\n", true, false}, {"", false, false}, {" ", false, false}, {"A\x00", false, false},
 	}
-	pbtActors = []pbtOption[shared.Actor]{
+	pbtActors = []pbtActor{
 		{shared.Actor{Kind: shared.ActorOperator, Name: "amy"}, true},
+		{shared.Actor{Kind: shared.ActorOperator, Name: "bo"}, true},
 		{shared.System(), true},
 		{shared.Actor{Kind: shared.ActorPolicy, Name: "rule-1"}, true},
 		{shared.Actor{Kind: "bogus", Name: "x"}, false},
 		{shared.Actor{Kind: shared.ActorOperator, Name: " "}, false},
 		{shared.Actor{Kind: shared.ActorSystem, Name: "other"}, false},
 	}
+	// pbtNotes are the variadic AutoResolve notes: the args passed and the note the rule says is recorded.
+	pbtNotes = []struct {
+		args []string
+		want string
+	}{
+		{nil, ""}, {[]string{""}, ""}, {[]string{"  "}, ""}, {[]string{"\u2028"}, ""},
+		{[]string{"REWORK"}, "REWORK"}, {[]string{"REWORK", "IGNORED"}, "REWORK"},
+	}
 )
-
-func pbtDraw[T any](t *rapid.T, label string, opts []pbtOption[T]) pbtOption[T] {
-	return rapid.SampledFrom(opts).Draw(t, label)
-}
 
 // caseHarness drives a Case next to its model; one method per action, so the state machine stays flat.
 type caseHarness struct {
-	c      *exceptioncase.Case
-	m      caseModel
-	now    time.Time
-	before exceptioncase.Snapshot
-	evN    int
+	c           *exceptioncase.Case
+	m           caseModel
+	now         time.Time
+	lastVersion int64
+	cov         *modelCoverage
 }
 
-func newCaseHarness(t *rapid.T) *caseHarness {
+// newCaseHarness opens a case through Open (a consumed fact, system actor) or OpenManual (an operator) and builds
+// the model's start state from the input alone.
+func newCaseHarness(t *rapid.T, cov *modelCoverage) *caseHarness {
 	openedAt := time.Date(2026, 11, 14, 8, 0, 0, 0, time.UTC).Add(time.Duration(rapid.IntRange(0, 100000).Draw(t, "openOffsetMin")) * time.Minute)
 	sev := rapid.SampledFrom([]shared.Severity{shared.SeverityLow, shared.SeverityMedium, shared.SeverityHigh, shared.SeverityCritical}).Draw(t, "sev")
 	sla := rapid.Int64Range(1, 120).Draw(t, "sla")
 	payload := rapid.SliceOfN(rapid.Byte(), 1, 8).Draw(t, "payload")
-	key, err := shared.NewDedupKey("com.warehouse.wes.x.y.Z", "subj-1", "")
-	if err != nil {
-		t.Fatalf("key: %v", err)
+	key := pbtKey(t, "subj-1")
+	stamp := openedAt
+	if rapid.Bool().Draw(t, "openInBRT") {
+		stamp = openedAt.In(brt)
 	}
-	c, err := exceptioncase.Open(exceptioncase.OpenInput{
-		CaseID: "case-1", Key: key, Severity: sev, Queue: "ps-main", SLAMinutes: sla,
-		SourceEventID: "ev-1", Payload: payload, At: openedAt,
-	})
+	in := exceptioncase.OpenInput{
+		CaseID: pbtCaseID, Key: key, Severity: sev, Queue: "ps-main", SLAMinutes: sla,
+		SourceEventID: pbtEventID, Payload: payload, At: stamp,
+	}
+	opener := shared.System()
+	var c *exceptioncase.Case
+	var err error
+	if rapid.Bool().Draw(t, "manual") {
+		opener = shared.Actor{Kind: shared.ActorOperator, Name: "amy"}
+		c, err = exceptioncase.OpenManual(in, opener)
+	} else {
+		c, err = exceptioncase.Open(in)
+	}
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	return &caseHarness{c: c, now: openedAt, m: caseModel{
-		status: exceptioncase.StatusOpen, severity: sev, queue: "ps-main", occ: 1, version: 1,
-		openedAt: openedAt, lastSeen: openedAt, sla: sla, payload: payload,
-		actions: []string{exceptioncase.ActionOpened}, events: []modelEvent{{"ExceptionOpened", 1}},
+	h := &caseHarness{c: c, now: openedAt, cov: cov, m: caseModel{
+		key: key, status: exceptioncase.StatusOpen, severity: sev, queue: "ps-main", occ: 1,
+		openedAt: openedAt, lastSeen: openedAt, sla: sla, payload: bytes.Clone(payload),
 	}}
+	h.m.accept(exceptioncase.ActionOpened, opener, openedAt, func() exceptioncase.Event {
+		return exceptioncase.ExceptionOpened{
+			Header: h.m.header(openedAt), Key: key, Severity: sev, Queue: "ps-main",
+			SLADueAt: h.m.due(), SourceEventID: pbtEventID, SourcePayload: bytes.Clone(payload), Actor: opener,
+		}
+	})
+	return h
 }
 
-// at draws the instant of the next command: the clock moves forward (never back, like the service clock), and one
-// time in ten the command arrives without a timestamp.
+// at draws the instant of the next command: the clock moves forward (never back, like the service clock: see
+// PBT.md O-3), one time in ten the command arrives without a timestamp, and some instants are stamped in BRT.
 func (h *caseHarness) at(t *rapid.T) time.Time {
 	if rapid.IntRange(0, 9).Draw(t, "noTime") == 0 {
 		return time.Time{}
 	}
 	h.now = h.now.Add(time.Duration(rapid.Int64Range(0, 90).Draw(t, "advanceMin")) * time.Minute)
+	if rapid.IntRange(0, 3).Draw(t, "inBRT") == 0 {
+		return h.now.In(brt)
+	}
 	return h.now
 }
 
-func (h *caseHarness) begin() {
-	h.before = h.c.Snapshot()
-	h.evN = len(h.c.DomainEvents())
+// atNearDue draws, half the time, exactly the SLA due instant or one nanosecond before it (when the clock has not
+// passed it yet), so the inclusive breach boundary is exercised; otherwise a plain at().
+func (h *caseHarness) atNearDue(t *rapid.T) time.Time {
+	due := h.m.due()
+	if !h.now.After(due.Add(-time.Nanosecond)) && rapid.Bool().Draw(t, "nearDue") {
+		h.now = due.Add(-time.Duration(rapid.IntRange(0, 1).Draw(t, "dueOffsetNs")))
+		return h.now
+	}
+	return h.at(t)
 }
 
-// refused: the command failed with want (when non-nil), and changed nothing: no field, no audit entry, no event.
-func (h *caseHarness) refused(t *rapid.T, op string, err, want error) {
-	if err == nil {
-		t.Fatalf("%s: accepted, the model refuses it (status %s)", op, h.m.status)
+// expect checks the command's error against the model's prediction (want nil = accepted), applies the model update
+// on acceptance, and compares the whole aggregate with the model.
+func (h *caseHarness) expect(t *rapid.T, name string, err, want error, apply func()) {
+	switch {
+	case want != nil && !errors.Is(err, want):
+		t.Fatalf("%s: got %v, model refuses with %v (status %s)", name, err, want, h.m.status)
+	case want == nil && err != nil:
+		t.Fatalf("%s: %v, the model accepts it (status %s)", name, err, h.m.status)
+	case want == nil:
+		apply()
+		h.cov.mark("ok:" + name)
+	default:
+		h.cov.mark("refused:" + name)
 	}
-	if want != nil && !errors.Is(err, want) {
-		t.Fatalf("%s: %v, want %v", op, err, want)
-	}
-	h.unchanged(t, op)
+	h.compare(t, name)
 }
 
-func (h *caseHarness) unchanged(t *rapid.T, op string) {
-	if !reflect.DeepEqual(h.c.Snapshot(), h.before) || len(h.c.DomainEvents()) != h.evN {
-		t.Fatalf("%s: the case changed", op)
+func predictTime(at time.Time) error {
+	if at.IsZero() {
+		return exceptioncase.ErrNoTimestamp
 	}
+	return nil
 }
 
-func (h *caseHarness) accepted(t *rapid.T, op string, err error) {
-	if err != nil {
-		t.Fatalf("%s: %v, the model accepts it (status %s)", op, err, h.m.status)
+func (h *caseHarness) touched(at time.Time, payload []byte) {
+	h.m.occ++
+	h.m.lastSeen = at.UTC()
+	if payload != nil && !h.m.closed() {
+		h.m.payload = bytes.Clone(payload)
 	}
+	if h.m.closed() {
+		h.cov.mark("touchedResolved")
+	}
+	h.m.accept(exceptioncase.ActionTouched, shared.System(), at, nil)
 }
 
 func (h *caseHarness) touch(t *rapid.T) {
-	h.begin()
 	at := h.at(t)
-	err := h.c.Touch(at)
-	if at.IsZero() {
-		h.refused(t, "Touch", err, exceptioncase.ErrNoTimestamp)
-		return
-	}
-	h.accepted(t, "Touch", err)
-	h.m.occ++
-	h.m.lastSeen = at
-	h.m.accept(exceptioncase.ActionTouched, "")
+	h.expect(t, "touch", h.c.Touch(at), predictTime(at), func() { h.touched(at, nil) })
 }
 
 func (h *caseHarness) touchWithPayload(t *rapid.T) {
-	h.begin()
 	at := h.at(t)
 	payload := rapid.SliceOfN(rapid.Byte(), 0, 6).Draw(t, "newPayload")
-	err := h.c.TouchWithPayload(at, payload)
-	switch {
-	case len(payload) == 0:
-		h.refused(t, "TouchWithPayload", err, exceptioncase.ErrEmptySourcePayload)
-	case at.IsZero():
-		h.refused(t, "TouchWithPayload", err, exceptioncase.ErrNoTimestamp)
-	default:
-		h.accepted(t, "TouchWithPayload", err)
-		h.m.occ++
-		h.m.lastSeen = at
-		if !h.m.closed() {
-			h.m.payload = payload
-		}
-		h.m.accept(exceptioncase.ActionTouched, "")
+	want := predictTime(at)
+	if len(payload) == 0 {
+		want = exceptioncase.ErrEmptySourcePayload
 	}
+	h.expect(t, "touchPayload", h.c.TouchWithPayload(at, payload), want, func() { h.touched(at, payload) })
+}
+
+// openOrTouch runs the dedup decision against the live case: the same key touches it, another key is refused.
+func (h *caseHarness) openOrTouch(t *rapid.T) {
+	key := h.m.key
+	if rapid.IntRange(0, 2).Draw(t, "otherKey") == 0 {
+		key = pbtKey(t, "subj-2")
+	}
+	at := h.at(t)
+	got, err := exceptioncase.OpenOrTouch(h.c, exceptioncase.OpenInput{
+		CaseID: "case-2", Key: key, Severity: shared.SeverityLow, Queue: "q", SLAMinutes: 5,
+		SourceEventID: "ev-2", Payload: []byte(`{}`), At: at,
+	})
+	want := predictTime(at)
+	if key != h.m.key {
+		want = exceptioncase.ErrKeyMismatch
+	}
+	if (err == nil) != (got == h.c) || (err != nil && got != nil) {
+		t.Fatalf("OpenOrTouch returned %p, %v; the live case is %p", got, err, h.c)
+	}
+	h.expect(t, "openOrTouch", err, want, func() { h.touched(at, nil) })
+}
+
+func predictTriage(closed bool, sev pbtSev, q pbtText, a pbtActor, at time.Time) error {
+	switch {
+	case closed:
+		return exceptioncase.ErrCaseClosed
+	case !sev.ok:
+		return exceptioncase.ErrInvalidSeverity
+	case q.blank:
+		return exceptioncase.ErrBlankQueue
+	case !a.ok:
+		return exceptioncase.ErrInvalidActor
+	}
+	return predictTime(at)
 }
 
 func (h *caseHarness) triage(t *rapid.T) {
-	h.begin()
-	sev, q, actor := pbtDraw(t, "sev", pbtSeverities), pbtDraw(t, "queue", pbtTexts), pbtDraw(t, "actor", pbtActors)
+	sev := rapid.SampledFrom(pbtSeverities).Draw(t, "sev")
+	q := rapid.SampledFrom(pbtTexts).Draw(t, "queue")
+	a := rapid.SampledFrom(pbtActors).Draw(t, "actor")
 	at := h.at(t)
-	err := h.c.Triage(sev.v, q.v, actor.v, at)
-	if h.m.closed() {
-		h.refused(t, "Triage", err, exceptioncase.ErrCaseClosed)
-		return
+	want := predictTriage(h.m.closed(), sev, q, a, at)
+	h.expect(t, "triage", h.c.Triage(sev.v, q.v, a.v, at), want, func() {
+		h.m.severity, h.m.queue = sev.v, q.v
+		if h.m.status == exceptioncase.StatusOpen {
+			h.m.status = exceptioncase.StatusTriaged
+		}
+		h.m.accept(exceptioncase.ActionTriaged, a.v, at, func() exceptioncase.Event {
+			return exceptioncase.ExceptionTriaged{Header: h.m.header(at), Severity: sev.v, Queue: q.v, Actor: a.v}
+		})
+	})
+}
+
+func predictAssign(closed bool, who pbtText, a pbtActor, at time.Time) error {
+	switch {
+	case closed:
+		return exceptioncase.ErrCaseClosed
+	case !who.valid():
+		return exceptioncase.ErrBlankAssignee
+	case !a.ok:
+		return exceptioncase.ErrInvalidActor
 	}
-	if !sev.ok || !q.ok || !actor.ok || at.IsZero() {
-		h.refused(t, "Triage", err, nil)
-		return
-	}
-	h.accepted(t, "Triage", err)
-	h.m.severity, h.m.queue = sev.v, q.v
-	if h.m.status == exceptioncase.StatusOpen {
-		h.m.status = exceptioncase.StatusTriaged
-	}
-	h.m.accept(exceptioncase.ActionTriaged, "ExceptionTriaged")
+	return predictTime(at)
 }
 
 func (h *caseHarness) assign(t *rapid.T) {
-	h.begin()
-	who, actor := pbtDraw(t, "assignee", pbtTexts), pbtDraw(t, "actor", pbtActors)
+	who := rapid.SampledFrom(pbtTexts).Draw(t, "assignee")
+	a := rapid.SampledFrom(pbtActors).Draw(t, "actor")
 	at := h.at(t)
-	err := h.c.Assign(who.v, actor.v, at)
-	if h.m.closed() {
-		h.refused(t, "Assign", err, exceptioncase.ErrCaseClosed)
-		return
+	h.expect(t, "assign", h.c.Assign(who.v, a.v, at), predictAssign(h.m.closed(), who, a, at), func() {
+		h.m.assignee, h.m.status = who.v, exceptioncase.StatusAssigned
+		h.m.accept(exceptioncase.ActionAssigned, a.v, at, func() exceptioncase.Event {
+			return exceptioncase.ExceptionAssigned{Header: h.m.header(at), Assignee: who.v, Actor: a.v}
+		})
+	})
+}
+
+func predictResolve(closed bool, code, root pbtCode, a pbtActor, at time.Time) error {
+	switch {
+	case closed:
+		return exceptioncase.ErrCaseClosed
+	case !code.text:
+		return exceptioncase.ErrBlankResolutionCode
+	case !root.text:
+		return exceptioncase.ErrBlankRootCause
+	case !code.code:
+		return exceptioncase.ErrInvalidResolutionCode
+	case !root.code:
+		return exceptioncase.ErrInvalidRootCause
+	case !a.ok:
+		return exceptioncase.ErrInvalidActor
 	}
-	if !who.ok || !actor.ok || at.IsZero() {
-		h.refused(t, "Assign", err, nil)
-		return
-	}
-	h.accepted(t, "Assign", err)
-	h.m.assignee, h.m.status = who.v, exceptioncase.StatusAssigned
-	h.m.accept(exceptioncase.ActionAssigned, "ExceptionAssigned")
+	return predictTime(at)
 }
 
 func (h *caseHarness) resolve(t *rapid.T) {
-	h.begin()
-	code, root, actor := pbtDraw(t, "code", pbtCodes), pbtDraw(t, "root", pbtCodes), pbtDraw(t, "actor", pbtActors)
+	code := rapid.SampledFrom(pbtCodes).Draw(t, "code")
+	root := rapid.SampledFrom(pbtCodes).Draw(t, "root")
+	a := rapid.SampledFrom(pbtActors).Draw(t, "actor")
 	note := rapid.SampledFrom([]string{"", "done", "free text, not a code"}).Draw(t, "note")
 	at := h.at(t)
-	err := h.c.Resolve(code.v, root.v, note, actor.v, at)
-	if h.m.closed() {
-		h.refused(t, "Resolve", err, exceptioncase.ErrCaseClosed)
-		return
+	want := predictResolve(h.m.closed(), code, root, a, at)
+	h.expect(t, "resolve", h.c.Resolve(code.v, root.v, note, a.v, at), want, func() {
+		h.m.status, h.m.code, h.m.rootCause, h.m.note, h.m.resolvedAt = exceptioncase.StatusResolved, code.v, root.v, note, at.UTC()
+		h.m.accept(exceptioncase.ActionResolved, a.v, at, func() exceptioncase.Event {
+			return exceptioncase.ExceptionResolved{Header: h.m.header(at), ResolutionCode: code.v, RootCause: root.v, Note: note, Actor: a.v}
+		})
+	})
+}
+
+func predictAutoResolve(closed bool, rule, typ, id pbtText, at time.Time) error {
+	switch {
+	case closed:
+		return exceptioncase.ErrCaseClosed
+	case !rule.valid():
+		return exceptioncase.ErrBlankRuleID
+	case !typ.valid() || !id.valid():
+		return exceptioncase.ErrBlankCorrelation
 	}
-	if !code.ok || !root.ok || !actor.ok || at.IsZero() {
-		h.refused(t, "Resolve", err, nil)
-		return
-	}
-	h.accepted(t, "Resolve", err)
-	h.m.status, h.m.code, h.m.rootCause, h.m.note, h.m.resolveAt = exceptioncase.StatusResolved, code.v, root.v, note, at
-	h.m.accept(exceptioncase.ActionResolved, "ExceptionResolved")
+	return predictTime(at)
 }
 
 func (h *caseHarness) autoResolve(t *rapid.T) {
-	h.begin()
-	rule, typ, id := pbtDraw(t, "rule", pbtTexts), pbtDraw(t, "type", pbtTexts), pbtDraw(t, "eventId", pbtTexts)
-	note := rapid.SampledFrom([]string{"", "  ", "REWORK"}).Draw(t, "note")
+	rule := rapid.SampledFrom(pbtTexts).Draw(t, "rule")
+	typ := rapid.SampledFrom(pbtTexts).Draw(t, "type")
+	id := rapid.SampledFrom(pbtTexts).Draw(t, "eventId")
+	note := rapid.SampledFrom(pbtNotes).Draw(t, "note")
 	at := h.at(t)
-	err := h.c.AutoResolve(rule.v, typ.v, id.v, at, note)
-	if h.m.closed() {
-		h.refused(t, "AutoResolve", err, exceptioncase.ErrCaseClosed)
-		return
-	}
-	if !rule.ok || !typ.ok || !id.ok || at.IsZero() {
-		h.refused(t, "AutoResolve", err, nil)
-		return
-	}
-	h.accepted(t, "AutoResolve", err)
-	h.m.status, h.m.code, h.m.rootCause, h.m.resolveAt = exceptioncase.StatusResolved, "AUTO_RESOLVED", typ.v, at
-	h.m.note = ""
-	if !shared.IsBlank(note) {
-		h.m.note = note
-	}
-	h.m.accept(exceptioncase.ActionAutoResolved, "ExceptionAutoResolved")
+	want := predictAutoResolve(h.m.closed(), rule, typ, id, at)
+	h.expect(t, "autoResolve", h.c.AutoResolve(rule.v, typ.v, id.v, at, note.args...), want, func() {
+		h.m.status, h.m.code, h.m.rootCause, h.m.note, h.m.resolvedAt = exceptioncase.StatusResolved, "AUTO_RESOLVED", typ.v, note.want, at.UTC()
+		h.m.auto = &modelAuto{rule: rule.v, typ: typ.v, id: id.v}
+		policy := shared.Actor{Kind: shared.ActorPolicy, Name: rule.v}
+		h.m.accept(exceptioncase.ActionAutoResolved, policy, at, func() exceptioncase.Event {
+			return exceptioncase.ExceptionAutoResolved{Header: h.m.header(at), RuleID: rule.v, CorrelatedType: typ.v, CorrelatedEventID: id.v, Note: note.want}
+		})
+	})
 }
 
-// escalation runs Escalate (bySLA) or EscalateOnSourceFact: raised at most once, never on a resolved case, never
-// before the deadline for the SLA flavour, and it never changes the status.
+// escalation runs Escalate (bySLA) or EscalateOnSourceFact: raised at most once, a no-op (false, nil) on a resolved
+// or already escalated case, refused before the deadline for the SLA flavour, and it never changes the status.
 func (h *caseHarness) escalation(t *rapid.T, bySLA bool) {
-	h.begin()
+	name := "escalateOnFact"
 	at := h.at(t)
+	if bySLA {
+		name = "escalate"
+		at = h.atNearDue(t)
+	}
 	var did bool
 	var err error
-	op := "EscalateOnSourceFact"
 	if bySLA {
-		op = "Escalate"
 		did, err = h.c.Escalate(at)
 	} else {
 		did, err = h.c.EscalateOnSourceFact(at)
 	}
+	want, flag := predictTime(at), false
 	switch {
-	case at.IsZero():
-		h.refused(t, op, err, exceptioncase.ErrNoTimestamp)
+	case want != nil:
 	case h.m.closed() || h.m.escalated:
-		h.accepted(t, op, err)
-		if did {
-			t.Fatalf("%s: reported a new escalation on a resolved/escalated case", op)
-		}
-		h.unchanged(t, op)
+		h.cov.mark("noop:" + name)
 	case bySLA && at.Before(h.m.due()):
-		h.refused(t, op, err, exceptioncase.ErrNotBreached)
+		want = exceptioncase.ErrNotBreached
 	default:
-		h.accepted(t, op, err)
-		if !did {
-			t.Fatalf("%s: no escalation although the case is open, unescalated and breached", op)
+		flag = true
+	}
+	if did != flag {
+		t.Fatalf("%s(%v) reported escalated=%v, model %v", name, at, did, flag)
+	}
+	h.expect(t, name, err, want, func() {
+		if !flag {
+			return
 		}
 		h.m.escalated = true
-		h.m.accept(exceptioncase.ActionEscalated, "ExceptionEscalated")
-	}
+		h.cov.mark("escalated:" + name)
+		h.m.accept(exceptioncase.ActionEscalated, shared.System(), at, func() exceptioncase.Event {
+			return exceptioncase.ExceptionEscalated{Header: h.m.header(at), SLADueAt: h.m.due()}
+		})
+	})
 }
 
 func (h *caseHarness) escalate(t *rapid.T)         { h.escalation(t, true) }
 func (h *caseHarness) escalateOnSource(t *rapid.T) { h.escalation(t, false) }
 
-// check compares every observable of the aggregate with the model and round-trips the snapshot.
-func (h *caseHarness) check(t *rapid.T) {
-	c, m := h.c, &h.m
-	if c.Status() != m.status || c.Severity() != m.severity || c.Queue() != m.queue || c.Assignee() != m.assignee ||
-		c.Escalated() != m.escalated || c.Occurrence() != m.occ || c.Version() != m.version {
-		t.Fatalf("state: %s/%s/%q/%q/esc=%v/occ=%d/v=%d, model %s/%s/%q/%q/esc=%v/occ=%d/v=%d",
-			c.Status(), c.Severity(), c.Queue(), c.Assignee(), c.Escalated(), c.Occurrence(), c.Version(),
-			m.status, m.severity, m.queue, m.assignee, m.escalated, m.occ, m.version)
+func (h *caseHarness) state() string {
+	if h.m.auto != nil {
+		return "AUTO_RESOLVED"
 	}
-	h.checkClockAndResolution(t)
-	h.checkTrail(t)
-	h.checkRoundTrip(t)
+	return string(h.m.status)
 }
 
-func (h *caseHarness) checkClockAndResolution(t *rapid.T) {
-	c, m := h.c, &h.m
-	if !c.OpenedAt().Equal(m.openedAt) || !c.LastSeenAt().Equal(m.lastSeen) || !c.SLADueAt().Equal(m.due()) || c.SLAMinutes() != m.sla {
-		t.Fatalf("clock: opened %v seen %v due %v, model %v %v %v", c.OpenedAt(), c.LastSeenAt(), c.SLADueAt(), m.openedAt, m.lastSeen, m.due())
-	}
-	if !bytes.Equal(c.SourcePayload(), m.payload) {
-		t.Fatalf("payload %q, model %q", c.SourcePayload(), m.payload)
-	}
-	if c.ResolutionCode() != m.code || c.RootCause() != m.rootCause || c.Note() != m.note || !c.ResolvedAt().Equal(m.resolveAt) {
-		t.Fatalf("resolution %q/%q/%q/%v, model %q/%q/%q/%v", c.ResolutionCode(), c.RootCause(), c.Note(), c.ResolvedAt(), m.code, m.rootCause, m.note, m.resolveAt)
-	}
-}
-
-// checkTrail: one audit entry per accepted transition (so len == version), in the model's order and non-decreasing
-// in time; the events match the model by name and version.
-func (h *caseHarness) checkTrail(t *rapid.T) {
-	trail := h.c.AuditTrail()
-	actions := make([]string, len(trail))
-	for i, e := range trail {
-		actions[i] = e.Action
-		if i > 0 && e.At.Before(trail[i-1].At) {
-			t.Fatalf("audit time went backwards at %d: %v < %v", i, e.At, trail[i-1].At)
-		}
-	}
-	if !slices.Equal(actions, h.m.actions) || int64(len(trail)) != h.c.Version() {
-		t.Fatalf("audit %v (version %d), model %v", actions, h.c.Version(), h.m.actions)
-	}
-	events := h.c.DomainEvents()
-	if len(events) != len(h.m.events) {
-		t.Fatalf("%d events, model %d", len(events), len(h.m.events))
-	}
-	for i, e := range events {
-		if e.EventName() != h.m.events[i].name || e.CaseVersion() != h.m.events[i].version || e.CaseID() != h.c.ID() {
-			t.Fatalf("event %d = %s v%d (%s), model %+v", i, e.EventName(), e.CaseVersion(), e.CaseID(), h.m.events[i])
-		}
-	}
-}
-
-func (h *caseHarness) checkRoundTrip(t *rapid.T) {
-	snap := h.c.Snapshot()
-	back, err := exceptioncase.Restore(snap)
-	if err != nil {
-		t.Fatalf("Restore(Snapshot()) of a reachable state: %v", err)
-	}
-	if !reflect.DeepEqual(back.Snapshot(), snap) || len(back.DomainEvents()) != 0 {
-		t.Fatalf("snapshot round trip changed the case:\n got %+v\nwant %+v", back.Snapshot(), snap)
-	}
-}
-
-// TestCaseStateMachineProp drives one ExceptionCase through random commands (valid and invalid inputs, with and
-// without a timestamp, on open and on resolved cases) and checks every step against the model: the status only moves
-// forward (RESOLVED is terminal: only Touch still counts), a refused command changes nothing, there is exactly one
-// audit entry per accepted transition, ESCALATED is raised at most once, and every reachable state survives a
-// Snapshot/Restore round trip.
-func TestCaseStateMachineProp(t *testing.T) {
+func runCaseModel(t *testing.T, cov *modelCoverage) {
 	rapid.Check(t, func(t *rapid.T) {
-		h := newCaseHarness(t)
+		h := newCaseHarness(t, cov)
 		h.check(t)
-		t.Repeat(map[string]func(*rapid.T){
+		cov.repeat(t, map[string]func(*rapid.T){
 			"touch":          h.touch,
 			"touchPayload":   h.touchWithPayload,
+			"openOrTouch":    h.openOrTouch,
 			"triage":         h.triage,
 			"assign":         h.assign,
 			"resolve":        h.resolve,
 			"autoResolve":    h.autoResolve,
 			"escalate":       h.escalate,
 			"escalateOnFact": h.escalateOnSource,
-			"":               h.check,
-		})
+		}, h.check, h.state)
 	})
 }
 
-// TestBreachesAtIsTheSLABoundaryProp: the SLA clock breaches exactly at openedAt + sla_minutes (inclusive) and never
-// before, for any open time and budget.
-func TestBreachesAtIsTheSLABoundaryProp(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		h := newCaseHarness(t)
-		due := h.m.openedAt.Add(time.Duration(h.m.sla) * time.Minute)
-		if h.c.BreachesAt(due.Add(-time.Nanosecond)) || !h.c.BreachesAt(due) || !h.c.BreachesAt(due.Add(time.Nanosecond)) {
-			t.Fatalf("breach boundary wrong around %v (opened %v, sla %d)", due, h.m.openedAt, h.m.sla)
-		}
-		if !h.c.SLADueAt().Equal(due) {
-			t.Fatalf("SLADueAt %v, want %v", h.c.SLADueAt(), due)
-		}
-	})
-}
+// TestCaseStateMachineProp drives one ExceptionCase through random commands (valid and invalid inputs, with and
+// without a timestamp, in UTC and in another zone, on open and on resolved cases) and checks every step against the
+// model: each refusal is the documented error and changes nothing, each acceptance adds exactly the audit entry and
+// the full domain event the model predicts, the status only moves forward (RESOLVED is terminal: only touches still
+// count), ESCALATED is raised at most once, and every reachable state survives a Snapshot/Restore round trip.
+func TestCaseStateMachineProp(t *testing.T) { runCaseModel(t, nil) }
 
-// TestOpenValidationProp: Open accepts exactly the inputs that satisfy every invariant: a single broken field is
-// refused with that field's error, and a refused Open yields no case.
-func TestOpenValidationProp(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		key, err := shared.NewDedupKey("com.warehouse.wes.x.y.Z", "subj", "SITE-1")
-		if err != nil {
-			t.Fatalf("key: %v", err)
-		}
-		in := exceptioncase.OpenInput{
-			CaseID: "case-1", Key: key, Severity: shared.SeverityHigh, Queue: "ps-main", SLAMinutes: 30,
-			SourceEventID: "ev-1", Payload: []byte(`{}`), At: time.Date(2026, 11, 14, 8, 0, 0, 0, time.UTC),
-		}
-		breakers := map[string]struct {
-			mutate func(*exceptioncase.OpenInput)
-			want   error
-		}{
-			"none":     {func(*exceptioncase.OpenInput) {}, nil},
-			"caseID":   {func(i *exceptioncase.OpenInput) { i.CaseID = " " }, exceptioncase.ErrBlankCaseID},
-			"caseNUL":  {func(i *exceptioncase.OpenInput) { i.CaseID = "case\x00" }, exceptioncase.ErrBlankCaseID},
-			"key":      {func(i *exceptioncase.OpenInput) { i.Key = shared.DedupKey{} }, exceptioncase.ErrInvalidDedupKey},
-			"severity": {func(i *exceptioncase.OpenInput) { i.Severity = "NOPE" }, exceptioncase.ErrInvalidSeverity},
-			"queue":    {func(i *exceptioncase.OpenInput) { i.Queue = "\t" }, exceptioncase.ErrBlankQueue},
-			"sla":      {func(i *exceptioncase.OpenInput) { i.SLAMinutes = rapid.Int64Range(-5, 0).Draw(t, "badSLA") }, exceptioncase.ErrInvalidSLA},
-			"event":    {func(i *exceptioncase.OpenInput) { i.SourceEventID = "" }, exceptioncase.ErrBlankSourceEventID},
-			"payload":  {func(i *exceptioncase.OpenInput) { i.Payload = nil }, exceptioncase.ErrEmptySourcePayload},
-			"time":     {func(i *exceptioncase.OpenInput) { i.At = time.Time{} }, exceptioncase.ErrNoTimestamp},
-		}
-		names := make([]string, 0, len(breakers))
-		for n := range breakers {
-			names = append(names, n)
-		}
-		slices.Sort(names)
-		name := rapid.SampledFrom(names).Draw(t, "break")
-		b := breakers[name]
-		b.mutate(&in)
-		c, err := exceptioncase.Open(in)
-		if b.want == nil {
-			if err != nil || c == nil || c.Status() != exceptioncase.StatusOpen || c.Occurrence() != 1 || c.Version() != 1 {
-				t.Fatalf("valid input refused or wrong start state: %v %+v", err, c)
-			}
-			return
-		}
-		if !errors.Is(err, b.want) || c != nil {
-			t.Fatalf("break %q: got (%v, %v), want %v and no case", name, c, err, b.want)
-		}
-	})
-}
-
-// TestOpenOrTouchProp: a fact for an existing case's key touches it (same case, occurrence + 1, no new event); a fact
-// for another key is refused and changes nothing; no case at all opens one.
-func TestOpenOrTouchProp(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		h := newCaseHarness(t)
-		in := exceptioncase.OpenInput{
-			CaseID: "case-2", Key: h.c.Key(), Severity: shared.SeverityLow, Queue: "q", SLAMinutes: 5,
-			SourceEventID: "ev-2", Payload: []byte(`{}`), At: h.now.Add(time.Minute),
-		}
-		fresh, err := exceptioncase.OpenOrTouch(nil, in)
-		if err != nil || fresh.Status() != exceptioncase.StatusOpen || fresh.Occurrence() != 1 {
-			t.Fatalf("OpenOrTouch(nil): %v %+v", err, fresh)
-		}
-		events, occ := len(h.c.DomainEvents()), h.c.Occurrence()
-		got, err := exceptioncase.OpenOrTouch(h.c, in)
-		if err != nil || got != h.c || got.Occurrence() != occ+1 || len(got.DomainEvents()) != events {
-			t.Fatalf("touch path: %v same=%v occ=%d (was %d) events=%d (was %d)", err, got == h.c, got.Occurrence(), occ, len(got.DomainEvents()), events)
-		}
-		other, err := shared.NewDedupKey("com.warehouse.wes.x.y.Z", "another-subject", "")
-		if err != nil {
-			t.Fatalf("key: %v", err)
-		}
-		in.Key = other
-		before := h.c.Snapshot()
-		if _, err := exceptioncase.OpenOrTouch(h.c, in); !errors.Is(err, exceptioncase.ErrKeyMismatch) || !reflect.DeepEqual(h.c.Snapshot(), before) {
-			t.Fatalf("key mismatch: %v, or the case changed", err)
-		}
-	})
+// TestCaseStateMachinePropCoverage: at rapid's default 100 checks (the way gremlins runs it) the generators reach
+// every status, both resolutions, both escalation paths, a touch after resolution, and every command both accepted
+// and refused.
+func TestCaseStateMachinePropCoverage(t *testing.T) {
+	cov := newModelCoverage()
+	runCaseModel(t, cov)
+	want := []string{
+		string(exceptioncase.StatusOpen), string(exceptioncase.StatusTriaged), string(exceptioncase.StatusAssigned),
+		string(exceptioncase.StatusResolved), "AUTO_RESOLVED", "touchedResolved",
+		"escalated:escalate", "escalated:escalateOnFact", "noop:escalate", "noop:escalateOnFact",
+	}
+	for _, a := range []string{"touch", "touchPayload", "openOrTouch", "triage", "assign", "resolve", "autoResolve", "escalate", "escalateOnFact"} {
+		want = append(want, "ok:"+a, "refused:"+a)
+	}
+	cov.require(t, want...)
 }

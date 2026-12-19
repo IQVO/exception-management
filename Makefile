@@ -21,15 +21,15 @@ COVERAGE_OUT       := coverage.out
 COVERAGE_PKGS      := ./internal/domain/...,./internal/application/...
 COVERAGE_THRESHOLD := 90
 
-# The fast mutation subset — kept in sync with the `mutation-fast` CI job: every
-# domain package of this context, each mutated on its own. `exceptioncase` is
-# the richest, most behaviourally-dense aggregate (status machine, SLA clock,
-# occurrence counting); `exceptionpolicy` (append-only versions plus the
-# declarative AutoResolveRule) and `shared` (ids, DedupKey, the work-unit
-# parser) are smaller and quick.
+# The fast mutation subset — the ONE list the `mutation-fast` CI job runs (it
+# calls `make mutation`): every domain package of this context, each mutated
+# on its own. `exceptioncase` and `exceptionpolicy` are the class-A
+# aggregates (PBT.md "Model-based coverage": status machine, SLA clock,
+# occurrence counting; append-only versions plus the AutoResolveRule);
+# `shared` (ids, DedupKey, the work-unit parser) is small and quick.
 # Thresholds/workers/timeout live in .gremlins.yaml so both use identical
-# settings. A new package under internal/domain/ MUST be added here AND to the
-# `mutation-fast` loop in ci.yml.
+# settings. A new package under internal/domain/ MUST be added here (CI
+# follows automatically). Measured per package in MUTATION.md.
 MUTATION_FAST_PKGS := ./internal/domain/exceptioncase ./internal/domain/exceptionpolicy ./internal/domain/shared
 # The exhaustive scheduled run — kept in sync with the `mutation` CI job.
 MUTATION_FULL_PKG  := ./internal/domain
