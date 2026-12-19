@@ -26,7 +26,8 @@ One owned anomaly: the source fact that opened it (frozen), its dedup key,
 its triage, its owner, its SLA clock, its occurrence count and its resolution.
 
 **Dedup key and occurrence counting.** The dedup key is (source type, source
-subject, site). Exactly ONE open case exists per dedup key: a repeated fact
+subject, site). The subject must be non-blank and neither it nor the site may hold a NUL
+(PostgreSQL text cannot store one: a fact with a NUL in `site_id` is poison). Exactly ONE open case exists per dedup key: a repeated fact
 never opens a second case, it TOUCHES the open one — occurrence count + 1,
 `lastSeenAt` advanced, one TOUCHED audit entry, and no new domain event on the
 wire. (The rule spans cases, so the use case enforces it and a partial unique

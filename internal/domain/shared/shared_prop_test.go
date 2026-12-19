@@ -91,13 +91,13 @@ func pbtKeyError(typ, subj, site string) error {
 		return shared.ErrBlankSourceType
 	case !shared.ValidText(subj):
 		return shared.ErrBlankSourceSubject
-	case site != "" && shared.IsBlank(site):
+	case site != "" && (shared.IsBlank(site) || shared.HasNUL(site)):
 		return shared.ErrInvalidSite
 	}
 	return nil
 }
 
-// TestDedupKeyProp: NewDedupKey accepts exactly (valid type, valid subject, empty-or-non-blank site) and keeps the
+// TestDedupKeyProp: NewDedupKey accepts exactly (valid type, valid subject, empty-or-valid site: non-blank, no NUL) and keeps the
 // parts; for keys whose parts hold no U+001F the String() form splits back into the same parts (see PBT.md O-1 for
 // U+001F).
 func TestDedupKeyProp(t *testing.T) {
