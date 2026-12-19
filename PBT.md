@@ -130,3 +130,5 @@ A hand-mutation script outside the tree (`go test -overlay`, so the sources are 
   nothing reachable today produces it. Making Declare refuse it changes what the aggregate accepts, so it is left to
   the owner; `TestZeroRuleIsAcceptedButNotRestorableObservationO6` pins today's behaviour and the policy model only
   draws rules built by `NewRule`.
+
+- cloudevents.Decode tolerates member order and numbers beyond float64 inside `data` (harness-template decision 0003): the SDK failed the envelope, dropped the members after `data` or cut `data` short, so a valid event was rejected as not-a-CloudEvent. `cloudevents_order_test.go` pins it.
