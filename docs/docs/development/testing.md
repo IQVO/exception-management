@@ -21,9 +21,18 @@ make check-all    # check + coverage + arch-test + bdd — run before pushing
 ## Coverage
 
 `make coverage` gates at **90 %** over the scope packages and writes the number into the CI step
-summary. The domain packages are additionally held by mutation testing: `make mutation` runs
-gremlins on the fast blocking subset (`exceptioncase`, `exceptionpolicy`, `shared`);
-`make mutation-full` is the exhaustive scheduled run over all of `internal/domain`.
+summary. The domain packages are additionally held by mutation testing: `make mutation` (the
+blocking CI job `mutation-fast`) runs gremlins once per package of the Makefile's `MUTATION_FAST_PKGS`, which is
+every domain package (`exceptioncase`, `exceptionpolicy`, `shared`); `make mutation-full` is the exhaustive
+scheduled run over all of `internal/domain`. `MUTATION.md` has the per-package numbers.
+
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following
+the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests
+(`TestCaseStateMachineProp`, `TestPolicyChainModelProp`, `TestServiceModelProp`) each run random command sequences against an independent model
+and check every return, error, event and invariant, with a `...Coverage` twin that fails when an action never ran.
+`make prop` runs every property test at 1000 checks per property (only the packages that import rapid).
 
 ## Integration (testcontainers)
 
