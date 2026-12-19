@@ -176,3 +176,20 @@ func TestHandleMessage_PoisonIsDeadLettered(t *testing.T) {
 		t.Fatalf("poison without a DLQ = %v, want nil (WARN + commit past)", err)
 	}
 }
+
+// TestHandleMessage_NULInSiteIsPoison: a NUL in site_id cannot be stored by PostgreSQL, so the key is
+// refused at the boundary and the message is dead-lettered at once, not retried forever (PBT.md O-1).
+func TestHandleMessage_NULInSiteIsPoison(t *testing.T) {
+	w := newConsumeWorld(t, kafka.TypePackageMissedLoad)
+	dlq := &recordingDLQ{}
+	c := &kafka.Consumer{Name: "test consumer", Topic: "t", Handlers: kafka.OutboundShippingHandlers(w.consume, slog.Default()), Logger: slog.Default(), DLQ: dlq}
+	e := producerEvent(t, "m-nul", "/warehouse/outbound-shipping",
+		kafka.TypePackageMissedLoad, "pkg-1", missedLoadPayload("pkg-1", "load-1", "SITE\\u00001", "order-1"))
+	err := c.HandleMessage(context.Background(), encode(t, e))
+	if err == nil {
+		t.Fatal("a NUL in site_id must be returned to the run loop as poison")
+	}
+	if n := openCaseCount(t, w); n != 0 {
+		t.Fatalf("open cases = %d, want 0", n)
+	}
+}
