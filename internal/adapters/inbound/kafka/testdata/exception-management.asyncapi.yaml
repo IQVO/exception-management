@@ -452,7 +452,10 @@ components:
         never changes, and the case's copy never changes after open, except
         StagedHoldShortfall, whose open case records the latest shortfall's
         payload (ADR 0018; no event carries that refresh). `site_id` is null when the
-        source event carries no site.
+        source event carries no site. `actor` (optional, default `system`) is
+        the operator id when a person opened the case by hand (ADR 0017;
+        `source_type` is then the manual type and `source_payload.manual` is
+        true).
       contentType: application/cloudevents+json
       tags:
         - name: exceptioncase
@@ -485,6 +488,7 @@ components:
                 order_ref: "wu-8a1f"
                 task_type: "PICK"
                 cpt: "2026-09-30T14:55:00Z"
+              actor: "system"
 
     ExceptionTriaged:
       x-no-consumer-reason: "case lifecycle fact; console and ops-agent read cases via REST; no event consumer in v1"
@@ -1672,6 +1676,7 @@ components:
                 order_ref: "wu-8a1f"
                 task_type: "PICK"
                 cpt: "2026-09-30T14:55:00Z"
+              actor: "system"
 
 
     ExceptionTriagedAnalytics:
@@ -1886,7 +1891,8 @@ components:
                 opened_at: { type: string, format: date-time }
                 sla_due_at: { type: string, format: date-time, description: "opened_at + the policy's sla_minutes." }
                 source_event_id: { type: string, description: The CloudEvents id of the source fact that opened the case. }
-                source_payload: { type: object, description: Frozen copy of the source fact's data; never changes after open. }
+                source_payload: { type: object, description: "Frozen copy of the source fact's data; never changes after open. For a manual open (ADR 0017) it is `{manual: true, opened_by, note, details?}`." }
+                actor: { type: string, default: system, description: "Who opened the case: `system` for a consumed fact (the default when absent), the operator id for a manual open (POST /exceptions, ADR 0017). Additive and optional; the `source_type` of a manual case is the manual type." }
 
     ExceptionTriagedEvent:
       allOf:
