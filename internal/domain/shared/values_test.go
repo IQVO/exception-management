@@ -34,6 +34,11 @@ func TestNewDedupKeyRejectsBlankPartsAndKeepsAnEmptySite(t *testing.T) {
 	if _, err := NewDedupKey("type", "\x00", "site-1"); !errors.Is(err, ErrBlankSourceSubject) {
 		t.Errorf("NUL source subject: err = %v, want ErrBlankSourceSubject", err)
 	}
+	for _, site := range []string{"\x00", "SITE\x001", "SITE-1\x00"} {
+		if _, err := NewDedupKey("type", "task-8a1f", site); !errors.Is(err, ErrInvalidSite) {
+			t.Errorf("site %q holds a NUL: err = %v, want ErrInvalidSite", site, err)
+		}
+	}
 	if _, err := NewDedupKey("type", "task-8a1f", "  "); !errors.Is(err, ErrInvalidSite) {
 		t.Errorf("blank-ish site: err = %v, want ErrInvalidSite", err)
 	}
