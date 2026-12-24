@@ -46,6 +46,8 @@ interactions:
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.ItemUnlocated, actor: system }
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall, actor: system }
         - { kind: event, ref: com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked, actor: system }
+        - { kind: event, ref: com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification, actor: system }
+        - { kind: event, ref: com.warehouse.wes.material-flow-control.transportorder.TransportFailed, actor: system }
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockHeld, actor: system }
         - { kind: event, ref: com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad, actor: system }
       purpose: Announce a case opened by a source fact, with its policy severity, queue, SLA due time and the frozen source payload.
@@ -80,6 +82,8 @@ interactions:
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.ItemUnlocated, actor: system }
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall, actor: system }
         - { kind: event, ref: com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked, actor: system }
+        - { kind: event, ref: com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification, actor: system }
+        - { kind: event, ref: com.warehouse.wes.material-flow-control.transportorder.TransportFailed, actor: system }
         - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockHeld, actor: system }
         - { kind: event, ref: com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad, actor: system }
       purpose: Analytics copy of ExceptionOpened for the exceptions projector and the reports (ADR 0013).
@@ -527,3 +531,31 @@ subscriptions:
       process: position-block-intake
       useCases: [ConsumeFact, OpenOrTouchException, AutoResolveOnClosingFact]
       purpose: Open one case per blocked storage position (keyed by block id) and auto-resolve it when an operator releases the block (ADR 0020).
+  - id: consume-material-flow-control-clarification
+    operation:
+      asset: material-flow-control/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/material-flow-control.asyncapi.yaml
+      id: publishContainerSentToClarification
+      consumerOperation: consumeMaterialFlowControlEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.material-flow-control.events
+        types:
+          - com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification
+    business:
+      capability: exception.case-intake
+      process: problem-solve-intake
+      useCases: [ConsumeFact, OpenOrTouchException]
+      purpose: Open one case per container held at clarification, and touch it on a repeat (ADR 0016); the consumer runs only while MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE is on.
+  - id: consume-material-flow-control-transport-failed
+    operation:
+      asset: material-flow-control/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/material-flow-control.asyncapi.yaml
+      id: publishTransportFailed
+      consumerOperation: consumeMaterialFlowControlEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.material-flow-control.events
+        types:
+          - com.warehouse.wes.material-flow-control.transportorder.TransportFailed
+    business:
+      capability: exception.case-intake
+      process: problem-solve-intake
+      useCases: [ConsumeFact, OpenOrTouchException]
+      purpose: Open one case per transport order that failed on a subsystem fault or a timeout; a clarification or a cancel opens none (ADR 0016). The consumer runs only while MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE is on.
