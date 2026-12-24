@@ -13,7 +13,7 @@ sidebar_position: 4
 | --- | --- | --- |
 | exits at boot: `DATABASE_URL is required` | the only runtime is real Postgres | set `DATABASE_URL` (chart: `database.url` or `database.existingSecret`) |
 | exits at boot: `KAFKA_BROKERS is required` | same rule for Kafka | set `KAFKA_BROKERS` (chart: `kafka.brokers`) |
-| exits at boot naming a `*_CONSUMER_GROUP` variable | one of the eleven pinned group ids is missing (fail-closed by design) | set all eleven — see [Configuration](/docs/operations/configuration); never rename one in a running environment |
+| exits at boot naming a `*_CONSUMER_GROUP` variable | one of the twelve pinned group ids is missing (fail-closed by design) | set all twelve — see [Configuration](/docs/operations/configuration); never rename one in a running environment |
 | CrashLoop with `run migrations` error | migrations could not run; behind PgBouncer the session-scoped advisory lock cannot pass | set `MIGRATIONS_DATABASE_URL` to a direct DSN |
 | helm render fails naming a value | the chart refuses a render without a database source / brokers / with a `*_MODE` env | supply the named value; there are no modes to enable |
 
@@ -24,7 +24,7 @@ sidebar_position: 4
 | `/readyz` 503 `dependency-unavailable` naming `postgres` | Postgres unreachable | check the DSN / the secret; liveness stays 200, so the pod is not killed |
 | `/readyz` 503 naming `kafka` | no broker answered a metadata request | check `KAFKA_BROKERS`; a *topic* missing is never a readiness failure — only broker reachability is |
 | `/readyz` 503 `{"status":"not_ready"}` without dependencies | the drain gate: shutdown flipped it | expected during rollovers; traffic drains for `SHUTDOWN_DRAIN_DELAY` (default 5 s) |
-| consumer retry logs for one topic, readiness fine | the topic's producer has not written yet / topic absent | nothing to fix here; the producer owns topic creation |
+| INFO `consumed topics do not exist yet; the consumer group has not joined` (naming `missing_topics`), the consumer applies nothing, readiness fine | by design (ADR 0021): a consumer waits for its topic to exist before it builds its reader and joins its group; it never creates the topic (the producer owns that). Also logged while the broker is unreachable at boot. Before ADR 0021 the group joined against the missing topic and stayed silent until the pod restarted | nothing to do once the producer's first event creates the topic: the consumer joins on its own, no restart. On a build older than ADR 0021, restart the pod once the topic exists. `/readyz` does not wait for topics |
 
 ## "No case opened"
 
@@ -39,9 +39,11 @@ sidebar_position: 4
 
 | Status / slug | Cause | Fix |
 | --- | --- | --- |
-| `405 method-not-allowed` on `POST /exceptions` | by design: every case starts from a consumed fact | produce the fact on its topic ([Quickstart](/docs/overview/quickstart)) |
+| `422 policy-undeclared` on `POST /exceptions` | the manual type has no policy (migration 0010 not applied, or the row was removed) | declare it: `PUT /exception-policies/com.warehouse.wes.exception-management.exceptioncase.ManualException` |
+| `422 manual-source-type-not-allowed` on `POST /exceptions` | the manual lane (ADR 0017) takes the manual source type only; a producer's fact is produced on its topic | use the manual type, or produce the fact ([Quickstart](/docs/overview/quickstart)) |
+| `409 exception-already-open` on `POST /exceptions` | a case (open or resolved) already owns the dedup key; a manual open never touches a case | act on that case, or name another `sourceSubject` |
 | `400 idempotency-key-required` | a write without the header | send `Idempotency-Key` on every `POST` and on `PUT` policy |
-| `409 idempotency-key-reused` | same key replayed with a *different* method, path or body | the first answer is the stored one (an exact repeat carries `Idempotency-Replayed: true`); use a new key only for a new intent |
+| `409 idempotency-key-reused` | same key replayed with a *different* method, path or body | the first answer is the stored one (an exact repeat carries `Idempotency-Replayed: true`); use a new key only for a new intent — past the 24-hour window the key is free again and this 409 no longer applies |
 | `400 malformed-request-body` | bad JSON, unknown field, trailing data — strict by design; also a NUL byte | send exactly the contract's body |
 | `409 case-already-resolved` | resolve (or a state change) on a terminal case | resolution is terminal; a recurring problem is a *touch*, reopen is not in v1 |
 | `409 concurrent-modification` | two writers raced the aggregate version | re-read the case, reapply the intent |

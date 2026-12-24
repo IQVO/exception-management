@@ -97,8 +97,22 @@ func NewReportsRouter(s *ReportsServer) http.Handler {
 	r := chi.NewRouter()
 	name := serviceNameOr(s.ServiceName, DefaultReportsServiceName)
 	r.Use(middleware.RequestID)
-	r.Use(otelchi.Middleware(name, otelchi.WithChiRoutes(r)))
-	r.Use(otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(name)))
+	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
+	// traces free of health-check noise.
+	r.Use(otelchi.Middleware(name, otelchi.WithChiRoutes(r),
+		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != healthzPath })))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(name))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == healthzPath {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
 	r.Use(requestlog.RequestLogger(s.Logger))
 	r.Use(recoverPanic)
 	r.Get("/healthz", handleHealthz)
@@ -206,6 +220,6 @@ func (s *ReportsServer) handleFreshness(w http.ResponseWriter, r *http.Request) 
 // writeReportStoreError is the 500 for a failed analytical query. The cause is
 // logged, never echoed: it can carry SQL and connection details.
 func writeReportStoreError(w http.ResponseWriter, r *http.Request, err error) {
-	slog.ErrorContext(r.Context(), "report query failed", "error", err, "path", logSafe(r.URL.Path))
+	slog.ErrorContext(r.Context(), "report query failed", "error", logSafe(err.Error()), "path", logSafe(r.URL.Path))
 	writeProblem(w, r, reportStoreError, reportStoreError.detail)
 }

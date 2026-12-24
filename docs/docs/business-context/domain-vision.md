@@ -34,8 +34,9 @@ What this context deliberately is **not**:
   reopen, no custom states.
 - Not a fixer: it never calls a sibling context to correct anything. It consumes facts and records
   decisions ([ADR 0001](/docs/adr/0001-exception-management-bounded-context)).
-- Not a case-entry UI: there is no manual case creation, because a case that does not trace to a
-  consumed fact has no evidence chain.
+- Not a case-entry UI: a case that does not trace to a consumed fact has no evidence chain. The one
+  exception is the narrow operator lane ([ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed*): a recorded operator, a manual
+  source type, marked `manual` in the frozen payload so analytics can tell it apart.
 
 The modelling that follows from this vision is on the
 [Bounded context canvas](/docs/ddd/bounded-context-canvas); the day-to-day shape of the work is

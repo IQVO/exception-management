@@ -1,0 +1,36 @@
+# exception-management 0.1.4 (v0.1.4, 08a29bb) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/application/v1
+application:
+  id: exception-management
+  name: Exception Management
+  kind: bounded-context
+  version: 0.1.4
+  description: Exception Management — the warehouse's exception cases (opened/touched by consumed source
+    facts, triaged, assigned, resolved, auto-resolved by policy correlation) and the severity/queue/SLA
+    policies that govern them; publishes Exception events on warehouse.exception-management.events
+  repository: https://github.com/IQVO/exception-management
+  owners:
+  - claudioed
+  lifecycle: production
+subdomain:
+  id: wes
+  name: WES
+  summary: 'Warehouse Execution System: planning, releasing and executing work on the floor.'
+boundedContext:
+  id: exception-management
+  name: Exception Management
+  classification: Supporting
+  tier: WES
+  purpose: 'The Problem Solve lifecycle: every case is opened by a fact another context published (CPT
+    misses, diverted packages, weight discrepancies, backlog alarms, network-order risks, unexpected returns,
+    count discrepancies); this service owns the triage, assignment, SLA and resolution of that case, never
+    the producer''s own state.'
+  publishes:
+  - warehouse.exception-management.analytics
+  - warehouse.exception-management.events
+tags:
+- exceptioncase
+- exception-policy
+- exception
+assets: system-assets.yaml
+interactions: interactions.yaml

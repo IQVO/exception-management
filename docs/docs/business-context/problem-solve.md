@@ -31,13 +31,16 @@ A consumer deduplicates the fact on the CloudEvents `id` and the case on the ded
 
 - First occurrence → **open**: severity, queue and `sla_minutes` come from the current
   `ExceptionPolicy` version for that source type; the opening payload is **frozen** onto the case
-  (`source_payload`) — the evidence chain.
+  (`source_payload`) — the evidence chain (except `StagedHoldShortfall`, whose open case records the
+  latest shortfall's payload, ADR 0018).
 - Repeat occurrence → **touch**: `occurrence_count + 1`, `last_seen_at` moved. This is why a CPT
   miss that re-fires on every sweep tick is one case getting louder, not N cases.
 - A fact for a source type with no declared policy is skipped (WARN, commit past) — that is a
   configuration gap, not an incident.
 
-There is no `POST /exceptions` — the REST surface answers 405 with the reason
+A person can open a case by hand only through the narrow lane `POST /exceptions`
+([ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed*): a manual source type, the operator recorded, never touching an
+existing case. Everything else still starts from a consumed fact
 ([ADR 0001](/docs/adr/0001-exception-management-bounded-context)).
 
 ## The SLA clock

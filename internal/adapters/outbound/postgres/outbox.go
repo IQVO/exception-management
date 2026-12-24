@@ -11,6 +11,7 @@ import (
 
 	"github.com/claudioed/exception-management/internal/domain/exceptioncase"
 	"github.com/claudioed/exception-management/internal/domain/exceptionpolicy"
+	"github.com/claudioed/exception-management/internal/domain/shared"
 )
 
 // Aggregate type names of the outbox rows (aggreg_type column).
@@ -122,6 +123,7 @@ func caseFactData(e exceptioncase.Event) (any, error) {
 			SiteID: nullable(f.Key.SiteID), Severity: string(f.Severity), Queue: f.Queue,
 			OpenedAt: f.OccurredAt().UTC(), SLADueAt: f.SLADueAt.UTC(),
 			SourceEventID: f.SourceEventID, SourcePayload: json.RawMessage(f.SourcePayload),
+			Actor: openedActor(f.Actor),
 		}, nil
 	case exceptioncase.ExceptionTriaged:
 		return triagedData{
@@ -162,6 +164,7 @@ type openedData struct {
 	SLADueAt      time.Time       `json:"sla_due_at"`
 	SourceEventID string          `json:"source_event_id"`
 	SourcePayload json.RawMessage `json:"source_payload"`
+	Actor         string          `json:"actor"`
 }
 
 type triagedData struct {
@@ -239,4 +242,14 @@ func (p *OutboxPublisher) declaredFactData(ctx context.Context, d exceptionpolic
 		data.AutoResolve = &autoResolveData{OnType: *on, WithinMinutes: *within}
 	}
 	return data, nil
+}
+
+// openedActor is the actor of an ExceptionOpened fact: the operator of a
+// manual open (ADR 0017), the system otherwise (a fact built without one,
+// the zero actor, is a consumed fact).
+func openedActor(a shared.Actor) string {
+	if a == (shared.Actor{}) {
+		return shared.System().String()
+	}
+	return a.String()
 }

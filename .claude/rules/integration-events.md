@@ -9,7 +9,7 @@ paths:
 
 This service PUBLISHES on `warehouse.exception-management.events` (integration)
 and `warehouse.exception-management.analytics` (its own projector only), and
-CONSUMES the exception-class facts of ten sibling contexts into local, frozen
+CONSUMES the exception-class facts of twelve sibling contexts (material-flow-control opt-in, ADR 0016; asrs-control, ADR 0020) into local, frozen
 copies on the case. It never calls a sibling over REST or MCP. Type prefix
 `com.warehouse.wes.exception-management.`, source `/warehouse/exception-management`.
 
@@ -81,12 +81,15 @@ standard page). Record this repo's own envelope decisions as ADRs under
 | --- | --- | --- | --- |
 | `com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed` | `warehouse.fulfillment.events` | fulfillment-execution | yes |
 | `com.warehouse.wes.work-planning.workpool.BacklogThresholdBreached` | `warehouse.work-planning.events` | wes-work-planning | yes |
-| `com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk` | `warehouse.network-fulfillment.events` | network-fulfillment | yes |
+| `com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk` | `warehouse.network-fulfillment.events` | network-fulfillment | yes; `phase: OVERDUE` escalates (ADR 0019) |
 | `com.warehouse.wes.network-fulfillment.networkorder.OrphanedHoldCancelled` | `warehouse.network-fulfillment.events` | network-fulfillment | yes |
 | `com.warehouse.wes.order-management.order.OrderRepromised` | `warehouse.order-management.events` | order-management (correlation for auto-resolve only) | yes |
 | `com.warehouse.wms.returns-processing.returnreceipt.UnexpectedReturnReceived` | `warehouse.returns-processing.events` | returns-processing | wave 3 |
 | `com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected` | `warehouse.inventory.events` | inventory-storage | after its promotion PR |
 | `com.warehouse.wms.inventory-storage.stock.ItemUnlocated` | `warehouse.inventory.events` | inventory-storage | after its promotion PR |
+| `com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall` | `warehouse.inventory.events` | inventory-storage | yes (ADR 0018); one case per receipt line |
+| `com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked` | `warehouse.asrs-control.events` | asrs-control | yes (ADR 0020); one case per block id |
+| `com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked` | `warehouse.asrs-control.events` | asrs-control | yes (ADR 0020); auto-resolves the block's case, no case = INFO + commit past |
 | `com.warehouse.wes.fulfillment-execution.package.PackageDiverted` | `warehouse.fulfillment.events` | fulfillment-execution | after its promotion PR |
 | `com.warehouse.wes.fulfillment-execution.package.WeightDiscrepancyDetected` | `warehouse.fulfillment.events` | fulfillment-execution | after its promotion PR |
 | `com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised` | `warehouse.inbound-receiving.events` | inbound-receiving | yes (ADR 0006) |
@@ -96,13 +99,15 @@ standard page). Record this repo's own envelope decisions as ADRs under
 | `com.warehouse.wms.yard-management.yardcheck.YardCheckClosed` | `warehouse.yard-management.events` | yard-management | pinned consumer-first (ADR 0010); one case per discrepancy |
 | `com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow` | `warehouse.dock-scheduling.events` | dock-scheduling | pinned consumer-first (ADR 0010) |
 | `com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad` | `warehouse.outbound-shipping.events` | outbound-shipping | yes (ADR 0011) |
+| `com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification` | `warehouse.material-flow-control.events` | material-flow-control | pinned; opt-in `MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE` (ADR 0016); one case per held container |
+| `com.warehouse.wes.material-flow-control.transportorder.TransportFailed` | `warehouse.material-flow-control.events` | material-flow-control | pinned; opt-in (ADR 0016); a case only for `SUBSYSTEM_FAULT`/`TIMEOUT`, one per transport order |
 | `com.warehouse.wms.inventory-storage.stock.StockHeld` | `warehouse.inventory.events` | inventory-storage | yes (ADR 0012) |
 | `com.warehouse.wms.inventory-storage.stock.StockReleased` | `warehouse.inventory.events` | inventory-storage | yes (ADR 0012) |
 | `com.warehouse.wms.inventory-storage.stock.StockDispositioned` | `warehouse.inventory.events` | inventory-storage | yes (ADR 0012) |
 
 Planned, not built (analytics-topic only today): workforce-management `PathUnderstaffed`, network-inventory-planning `TransferStuckDetected`.
 
-Consumer groups (env, no default, boot error when unset): `FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP`, `WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP`, `NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP`, `ORDER_CORRELATION_CONSUMER_GROUP`, `INVENTORY_EXCEPTIONS_CONSUMER_GROUP`, `RETURNS_EXCEPTIONS_CONSUMER_GROUP`, `CARTON_DISCREPANCY_CONSUMER_GROUP`, `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP`, `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP`, `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP`, `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP`.
+Consumer groups (env, no default, boot error when unset): `FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP`, `WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP`, `NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP`, `ORDER_CORRELATION_CONSUMER_GROUP`, `INVENTORY_EXCEPTIONS_CONSUMER_GROUP`, `RETURNS_EXCEPTIONS_CONSUMER_GROUP`, `CARTON_DISCREPANCY_CONSUMER_GROUP`, `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP`, `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP`, `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP`, `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP`, `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP`.
 
 ## Consumer group id
 

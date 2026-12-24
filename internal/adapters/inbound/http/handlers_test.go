@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/claudioed/exception-management/internal/application/usecases"
 )
 
 // One test per route (the route table of .claude/rules/rest-api.md), plus
@@ -344,18 +346,117 @@ func TestDeclareExceptionPolicyProblems(t *testing.T) {
 		http.StatusBadRequest, "invalid-severity")
 }
 
-func TestPostExceptionsIsA405ExplainingItself(t *testing.T) {
+const manualBody = `{"sourceType":"com.warehouse.wes.exception-management.exceptioncase.ManualException","sourceSubject":"bin-A-12","siteId":"SIM1","note":"pallet split across two bins","payload":{"bin":"A-12"}}`
+
+func (f *fixture) declareManualPolicy(t *testing.T) {
+	t.Helper()
+	f.declarePolicy(t, usecases.ManualExceptionType, 120)
+}
+
+func operator(key string) map[string]string {
+	h := idemKey(key)
+	h["X-Actor"] = "ops-amy"
+	return h
+}
+
+// POST /exceptions (ADR 0017): 201, Location, the case with the operator on
+// its OPENED audit entry and the manual marker in the frozen payload.
+func TestOpenExceptionCreatesTheCaseAndRecordsTheOperator(t *testing.T) {
 	f := newFixture(t)
-	// This fixture wires no idempotency middleware, so no key is needed here;
-	// TestIdempotencyWrapsTheNoCreate405 covers the keyed route.
-	rec := mustCall(t, f.router(), http.MethodPost, "/exceptions", `{}`, http.StatusMethodNotAllowed, nil)
-	wantProblem(t, rec, http.StatusMethodNotAllowed, "method-not-allowed")
-	if !strings.Contains(rec.Body.String(), "no POST /exceptions") {
-		t.Fatalf("the 405 must say why: %s", rec.Body.String())
+	f.declareManualPolicy(t)
+	h, _ := f.withIdempotency(t)
+
+	rec := mustCall(t, h, http.MethodPost, "/exceptions", manualBody, http.StatusCreated, operator("k-open"))
+	var got caseDTO
+	decodeBody(t, rec, &got)
+	if got.Status != "OPEN" || got.Version != 1 || got.DedupKey.SourceSubject != "bin-A-12" || got.DedupKey.SiteID == nil || *got.DedupKey.SiteID != "SIM1" {
+		t.Fatalf("case = %+v", got)
 	}
-	if allow := rec.Header().Get("Allow"); allow != "GET" {
-		t.Fatalf("Allow = %q, want GET", allow)
+	if loc := rec.Header().Get("Location"); loc != "/exceptions/"+got.CaseID {
+		t.Fatalf("Location = %q, want /exceptions/%s", loc, got.CaseID)
 	}
+	if len(got.AuditTrail) != 1 || got.AuditTrail[0].Action != "OPENED" || got.AuditTrail[0].Actor != "ops-amy" {
+		t.Fatalf("audit = %+v, want OPENED by ops-amy", got.AuditTrail)
+	}
+	for _, want := range []string{`"manual":true`, `"opened_by":"ops-amy"`, `"note":"pallet split across two bins"`, `"bin":"A-12"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("the case does not carry %s: %s", want, rec.Body.String())
+		}
+	}
+	if names := f.ev.CaseEventNames(); len(names) != 1 || names[0] != "ExceptionOpened" {
+		t.Fatalf("events = %v", names)
+	}
+	mustCall(t, h, http.MethodGet, "/exceptions/"+got.CaseID, "", http.StatusOK, nil)
+}
+
+func TestOpenExceptionRequiresTheOperator(t *testing.T) {
+	f := newFixture(t)
+	f.declareManualPolicy(t)
+	h, _ := f.withIdempotency(t)
+	wantProblem(t, mustCall(t, h, http.MethodPost, "/exceptions", manualBody, http.StatusBadRequest, idemKey("k-1")),
+		http.StatusBadRequest, "invalid-actor")
+	hdr := idemKey("k-2")
+	hdr["X-Actor"] = "system"
+	wantProblem(t, mustCall(t, h, http.MethodPost, "/exceptions", manualBody, http.StatusBadRequest, hdr),
+		http.StatusBadRequest, "invalid-actor")
+	if len(f.ev.CaseEventNames()) != 0 {
+		t.Fatal("a refused open published an event")
+	}
+}
+
+func TestOpenExceptionRefusals(t *testing.T) {
+	const manualType = usecases.ManualExceptionType
+	for name, tc := range map[string]struct {
+		body   string
+		status int
+		slug   string
+	}{
+		"a producer's type":       {`{"sourceType":"` + testSourceType + `","sourceSubject":"s","note":"n"}`, http.StatusUnprocessableEntity, "manual-source-type-not-allowed"},
+		"an undeclared type":      {`{"sourceType":"` + manualType + `x","sourceSubject":"s","note":"n"}`, http.StatusUnprocessableEntity, "manual-source-type-not-allowed"},
+		"blank subject":           {`{"sourceType":"` + manualType + `","sourceSubject":" ","note":"n"}`, http.StatusBadRequest, "invalid-exception"},
+		"blank note":              {`{"sourceType":"` + manualType + `","sourceSubject":"s","note":" "}`, http.StatusBadRequest, "invalid-exception"},
+		"blank site":              {`{"sourceType":"` + manualType + `","sourceSubject":"s","siteId":" ","note":"n"}`, http.StatusBadRequest, "invalid-exception"},
+		"payload not an object":   {`{"sourceType":"` + manualType + `","sourceSubject":"s","note":"n","payload":[1]}`, http.StatusBadRequest, "invalid-exception"},
+		"unknown field":           {`{"sourceType":"` + manualType + `","sourceSubject":"s","note":"n","severity":"LOW"}`, http.StatusBadRequest, "malformed-request-body"},
+		"empty body":              {`{}`, http.StatusUnprocessableEntity, "manual-source-type-not-allowed"},
+		"trailing data":           {manualBody + ` {}`, http.StatusBadRequest, "malformed-request-body"},
+		"the policy is not there": {`{"sourceType":"` + manualType + `","sourceSubject":"s","note":"n"}`, http.StatusUnprocessableEntity, "policy-undeclared"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			h, _ := f.withIdempotency(t)
+			if name != "the policy is not there" {
+				f.declareManualPolicy(t)
+			}
+			wantProblem(t, mustCall(t, h, http.MethodPost, "/exceptions", tc.body, tc.status, operator("k")), tc.status, tc.slug)
+			if len(f.ev.CaseEventNames()) != 0 {
+				t.Fatal("a refused open published an event")
+			}
+		})
+	}
+}
+
+// A manual open never touches a case: a case for the key is 409, a
+// retryable refusal, and the case keeps its occurrence.
+func TestOpenExceptionOnAnExistingCaseIs409AndTouchesNothing(t *testing.T) {
+	f := newFixture(t)
+	f.declareManualPolicy(t)
+	h, _ := f.withIdempotency(t)
+	var first caseDTO
+	decodeBody(t, mustCall(t, h, http.MethodPost, "/exceptions", manualBody, http.StatusCreated, operator("k-1")), &first)
+
+	wantProblem(t, mustCall(t, h, http.MethodPost, "/exceptions", manualBody, http.StatusConflict, operator("k-2")),
+		http.StatusConflict, "exception-already-open")
+	var got caseDTO
+	decodeBody(t, mustCall(t, h, http.MethodGet, "/exceptions/"+first.CaseID, "", http.StatusOK, nil), &got)
+	if got.OccurrenceCount != 1 || len(f.ev.CaseEventNames()) != 1 {
+		t.Fatalf("the open case was touched: occurrence %d, events %v", got.OccurrenceCount, f.ev.CaseEventNames())
+	}
+	// the dedup key spans the case's whole life (ADR 0002): once resolved it
+	// still owns the key, so the operator names a new subject.
+	f.resolveAt(t, first.CaseID, time.Minute)
+	wantProblem(t, mustCall(t, h, http.MethodPost, "/exceptions", manualBody, http.StatusConflict, operator("k-3")),
+		http.StatusConflict, "exception-already-open")
 }
 
 func TestUnknownMethodAndPath(t *testing.T) {

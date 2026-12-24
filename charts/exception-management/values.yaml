@@ -112,7 +112,7 @@ config:
   # SHUTDOWN_DRAIN_DELAY: wait after /readyz flips before closing the
   # listener. Empty = not rendered; the binary defaults to 5s.
   shutdownDrainDelay: ""
-  # The STABLE consumer group ids of the eleven consumers (MANDATORY: the
+  # The STABLE consumer group ids of the twelve consumers (MANDATORY: the
   # binary exits at boot without them, and the chart refuses to render with
   # an empty one). They are fixed names, not derived from the pod, so a
   # rescheduled pod resumes from its committed offsets. Do not rename them
@@ -129,6 +129,11 @@ config:
   yardManagementExceptionsConsumerGroup: "exception-management-yard-management"   # YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP (warehouse.yard-management.events)
   dockSchedulingExceptionsConsumerGroup: "exception-management-dock-scheduling"   # DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP (warehouse.dock-scheduling.events)
   outboundShippingExceptionsConsumerGroup: "exception-management-outbound-shipping"  # OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP (warehouse.outbound-shipping.events)
+  asrsControlExceptionsConsumerGroup: "exception-management-asrs-control"          # ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP (warehouse.asrs-control.events, ADR 0020)
+  # ADR 0016: group of the opt-in material-flow-control consumer
+  # (MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP, warehouse.material-flow-control.events).
+  # Not required; read only when MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE=on (not rendered by this chart).
+  materialFlowControlExceptionsConsumerGroup: "exception-management-material-flow-control"
 
 # MANDATORY: the chart refuses to render unless database.url or
 # database.existingSecret is set (templates/_helpers.tpl:
@@ -247,12 +252,16 @@ mcp:
     type: ClusterIP
     port: 8090
     targetPort: 8090
-  # Kong exposure of the MCP server (mcp-route.yaml): host path
+  # Agent Router exposure of the MCP server (mcp-route.yaml): host path
   # /api/mcp/exception-management rewritten to the SDK's /mcp endpoint.
   # Off by default; warehouse-infra turns it on with the real parentRefs.
   route:
     enabled: false
     path: "/api/mcp/exception-management"
+    # Route timeout (HTTPRoute rule timeouts.request). "0s" disables it: Envoy's 15s
+    # default would cut MCP Streamable HTTP responses that stream over SSE.
+    timeouts:
+      request: "0s"
     parentRefs:
       - name: ""
         namespace: ""
@@ -284,20 +293,24 @@ a2a:
   httpAddr: ":8093"
   # Absolute URL advertised on the Agent Card. Empty defaults to this
   # release's in-cluster Service DNS (http://<release>-a2a.<ns>.svc.cluster.local:8093/);
-  # warehouse-infra can override it with the Kong path when the agent must be
+  # warehouse-infra can override it with the Agent Router path when the agent must be
   # reachable off-cluster.
   agentUrl: ""
   service:
     type: ClusterIP
     port: 8093
     targetPort: 8093
-  # Kong exposure of the A2A agent (a2a-route.yaml): host path
+  # Agent Router exposure of the A2A agent (a2a-route.yaml): host path
   # /api/a2a/exception-management rewritten to / (JSON-RPC root; the
   # well-known agent card stays reachable under the same prefix). Off by
   # default; warehouse-infra turns it on with the real parentRefs.
   route:
     enabled: false
     path: "/api/a2a/exception-management"
+    # Route timeout (HTTPRoute rule timeouts.request). "0s" disables it: Envoy's 15s
+    # default would cut long A2A calls and streamed (SSE) responses.
+    timeouts:
+      request: "0s"
     parentRefs:
       - name: ""
         namespace: ""

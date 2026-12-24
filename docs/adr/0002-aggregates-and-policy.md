@@ -26,7 +26,8 @@ One owned anomaly: the source fact that opened it (frozen), its dedup key,
 its triage, its owner, its SLA clock, its occurrence count and its resolution.
 
 **Dedup key and occurrence counting.** The dedup key is (source type, source
-subject, site). Exactly ONE open case exists per dedup key: a repeated fact
+subject, site). The subject must be non-blank and neither it nor the site may hold a NUL
+(PostgreSQL text cannot store one: a fact with a NUL in `site_id` is poison). Exactly ONE open case exists per dedup key: a repeated fact
 never opens a second case, it TOUCHES the open one — occurrence count + 1,
 `lastSeenAt` advanced, one TOUCHED audit entry, and no new domain event on the
 wire. (The rule spans cases, so the use case enforces it and a partial unique
@@ -57,7 +58,9 @@ once per case.
 **Frozen source payload.** The case holds a deep copy of the consumed
 fact's `data`, taken once at open. It never changes after open — not on
 touch, not on any transition — and nothing re-fetches it. A case is
-self-contained evidence.
+self-contained evidence. (Amended by ADR 0018: the one exception is
+`StagedHoldShortfall`, whose open case records the latest shortfall's
+payload on touch.)
 
 **Open and Touch.** `Open` (idempotent on the CloudEvents `id` at the use
 case; the aggregate validates the input) raises `ExceptionOpened`. `Touch`
@@ -121,3 +124,7 @@ fed by the events; they hold no decision logic.
   explainable; a generic workflow engine was explicitly rejected (ADR 0001).
 - No manual case creation exists anywhere in the model: every constructor
   path starts from a consumed fact.
+
+## Amendment (2026-12-13): manual case creation
+
+The consequence *No manual case creation exists anywhere in the model* is the sentence [ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane) proposes to supersede: `exceptioncase.OpenManual` is a second constructor path, for an operator and a manual source type only, sharing `validateOpen` with `Open`. The dedup rule above (one case per key, open or resolved) is unchanged and is what the manual lane refuses with `409`. The text above stands as the record of 2026-10-21; ADR 0017 is **Proposed** until the owner confirms it.

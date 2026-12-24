@@ -58,10 +58,10 @@ func brokersFromEnv() []string {
 	return brokers
 }
 
-// consumerGroupEnvs are the eleven pinned consumer-group variables of
+// consumerGroupEnvs are the twelve pinned consumer-group variables of
 // .claude/rules/integration-events.md. They are read and validated at boot
 // (fail-closed, so a deployment cannot go live missing a group id) and each
-// one names the group of one of the eleven consumers that buildConsumers
+// one names the group of one of the twelve consumers that buildConsumers
 // (inbound.go) starts in this binary.
 var consumerGroupEnvs = []string{
 	"FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP",
@@ -75,6 +75,7 @@ var consumerGroupEnvs = []string{
 	"YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP",
 	"DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP",
 	"OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP",
+	"ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP",
 }
 
 // parseRelayInterval reads OUTBOX_RELAY_INTERVAL (a Go duration or plain
@@ -159,15 +160,43 @@ func shutdownDrainDelay(logger *slog.Logger) time.Duration {
 }
 
 // bootConfig is the mandatory configuration: real Postgres, real Kafka and
-// the eleven pinned consumer groups. There is no default and no degraded mode
+// the twelve pinned consumer groups. There is no default and no degraded mode
 // behind any of it.
 type bootConfig struct {
 	databaseURL string
 	brokers     []string
 	httpAddr    string
-	// consumerGroups carries each pinned variable's group id; the eleven
+	// consumerGroups carries each pinned variable's group id; the twelve
 	// consumers that use them are started by buildConsumers (inbound.go).
 	consumerGroups map[string]string
+	// mfcExceptions is MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE=on (ADR 0016):
+	// the thirteenth consumer, material-flow-control's WCS facts. Off by default:
+	// the consumer is not started and its group variable is not required.
+	mfcExceptions bool
+	// mfcGroup is its group id, set only when mfcExceptions is true.
+	mfcGroup string
+}
+
+// Opt-in switch of the material-flow-control consumer (ADR 0016).
+const (
+	mfcModeEnv  = "MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE"
+	mfcGroupEnv = "MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP"
+)
+
+// loadMFCMode reads the opt-in switch: "" and "off" keep today's behaviour,
+// "on" requires the group variable, anything else fails closed.
+func loadMFCMode(cfg *bootConfig) error {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(mfcModeEnv))) {
+	case "", "off":
+		return nil
+	case "on":
+		if cfg.mfcGroup = os.Getenv(mfcGroupEnv); cfg.mfcGroup == "" {
+			return fmt.Errorf("%s is required when %s=on: the consumer runs under a pinned group id", mfcGroupEnv, mfcModeEnv)
+		}
+		cfg.mfcExceptions = true
+		return nil
+	}
+	return fmt.Errorf("%s must be off or on, got %q", mfcModeEnv, os.Getenv(mfcModeEnv))
 }
 
 // loadBootConfig reads and validates the mandatory environment, failing fast
@@ -194,6 +223,9 @@ func loadBootConfig() (bootConfig, error) {
 		groups[name] = os.Getenv(name)
 	}
 	cfg.consumerGroups = groups
+	if err := loadMFCMode(&cfg); err != nil {
+		errs = append(errs, err)
+	}
 	if err := errors.Join(errs...); err != nil {
 		return bootConfig{}, fmt.Errorf("invalid configuration: %w", err)
 	}

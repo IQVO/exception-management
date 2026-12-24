@@ -14,8 +14,8 @@ is no degraded mode to fall into.
 
 The service ships as the `exception-management` Helm chart (`charts/exception-management`):
 `cmd/api` as the main Deployment, `cmd/mcp` as an optional second component (default off). In the
-local kind cluster the image is built from the checkout and side-loaded
-(`kind load docker-image`, `pullPolicy: IfNotPresent`); the render fails with a named value when
+k3s cluster the image is the released tag pulled from `ghcr.io/iqvo` (nothing is
+built or side-loaded locally, warehouse-infra ADR 0011); the render fails with a named value when
 `database.*` or `kafka.brokers` is missing — that is deliberate.
 
 ```bash
@@ -27,8 +27,9 @@ helm upgrade --install exception-management charts/exception-management \
 
 Topics are never created through an admin API: the outbox relay's writer auto-creates
 `warehouse.exception-management.events` (and its `.dlq`) on first write, the fleet convention.
-Consumed topics are the producers' concern; a topic whose producer has not written yet shows as
-consumer retry logs, not as unreadiness.
+Consumed topics are the producers' concern; a consumer whose topic does not exist yet waits for it before joining its group
+(INFO `consumed topics do not exist yet`, ADR 0021), picks it up on its own once the producer has written, and never
+affects readiness.
 
 ## Migrations
 
@@ -63,6 +64,29 @@ relay drain (10 s) + inbound consumers drain (15 s) + consumer close (5 s) ≈ 4
 - **Watch the queues** — `GET /exceptions?status=OPEN&queue=…`, or the SLA report via the MCP tool
   ([MCP tools](/docs/mcp/tools)).
 - **Redrive a DLQ** — see below.
+
+## Idempotency-key retention
+
+A stored `Idempotency-Key` answer lives for **24 hours**
+(`repository.IdempotencyTTL`, ADR 0015's 2026-11-22 amendment — before it,
+rows lived forever). Two mechanisms share the one constant:
+
+- **the age guard**: the store's lookup selects `created_at > now() - 24h`,
+  so an expired row can never answer a replay — a repeat of an expired key
+  EXECUTES again (and a different body under it is a new request, not a
+  `409 idempotency-key-reused`);
+- **the purge**: a background worker (started with the API, one pass at
+  boot and then hourly) deletes expired rows in batches of 500
+  (`ORDER BY created_at LIMIT n FOR UPDATE SKIP LOCKED`, the age rechecked
+  on the delete, no advisory lock). It never deletes a live row and never
+  waits on a row a request holds.
+
+Both values are fixed, not configuration: expiry is enforced at read, so
+the hourly interval only bounds how long a dead row stays on disk. A failed
+pass is logged (`idempotency purge failed`) and retried by the next tick —
+the purge only ever logs, it never fails the process. If `idempotency_keys`
+grows anyway, look for that error line; a growing table with no purge
+errors is a bug, not a backlog.
 
 ## Outbox relay
 

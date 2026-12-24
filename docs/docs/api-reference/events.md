@@ -55,7 +55,7 @@ is visible on the case, not on the wire. Outbox rows the encoder refuses, or tha
 ## Consumed
 
 Seventeen case sources, two held-stock closing facts and one correlation fact (twenty types), read by
-eleven consumers, each under its pinned consumer group. Dispatch is on
+twelve consumers, each under its pinned consumer group. Dispatch is on
 the FULL type; every other type on those topics is ignored (commit past).
 
 | Type | Topic | Consumer group env |
@@ -68,6 +68,9 @@ the FULL type; every other type on those topics is ignored (commit past).
 | `com.warehouse.wes.network-fulfillment.networkorder.OrphanedHoldCancelled` | `warehouse.network-fulfillment.events` | `NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP` |
 | `com.warehouse.wms.inventory-storage.bin.DiscrepancyDetected` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` |
 | `com.warehouse.wms.inventory-storage.stock.ItemUnlocated` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` |
+| `com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall` | `warehouse.inventory.events` | `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` |
+| `com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked` | `warehouse.asrs-control.events` | `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP` (ADR 0020) |
+| `com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked` | `warehouse.asrs-control.events` | `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP` (auto-resolve) |
 | `com.warehouse.wms.inventory-storage.stock.StockHeld` | `warehouse.inventory.events` | `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` ([ADR 0012](/docs/adr/0012-held-stock-exception-cases): one case per held unit) |
 | `com.warehouse.wms.inventory-storage.stock.StockReleased` | `warehouse.inventory.events` | `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` (auto-resolve, released note) |
 | `com.warehouse.wms.inventory-storage.stock.StockDispositioned` | `warehouse.inventory.events` | `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` (auto-resolve; `REWORK` keeps the case open) |
@@ -79,6 +82,8 @@ the FULL type; every other type on those topics is ignored (commit past).
 | `com.warehouse.wms.yard-management.yardcheck.YardCheckClosed` | `warehouse.yard-management.events` | `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP` |
 | `com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow` | `warehouse.dock-scheduling.events` | `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP` |
 | `com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad` | `warehouse.outbound-shipping.events` | `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP` |
+| `com.warehouse.wes.material-flow-control.containertrack.ContainerSentToClarification` | `warehouse.material-flow-control.events` | `MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP` ([ADR 0016](/docs/adr/0016-wcs-facts-open-cases): opt-in `MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE`; one case per held container) |
+| `com.warehouse.wes.material-flow-control.transportorder.TransportFailed` | `warehouse.material-flow-control.events` | `MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP` (ADR 0016; a case only for `SUBSYSTEM_FAULT` and `TIMEOUT`, one per transport order) |
 | `com.warehouse.wes.order-management.order.OrderRepromised` | `warehouse.order-management.events` | `ORDER_CORRELATION_CONSUMER_GROUP` — **correlation only, never a case source** |
 
 **Roadmap, not consumed:** workforce-management `PathUnderstaffed` and

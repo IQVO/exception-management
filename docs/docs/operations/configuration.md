@@ -26,7 +26,7 @@ binds). There is no config file and no `*_MODE` toggle anywhere — the chart re
 
 ### The consumer-group variables
 
-All eleven are **mandatory** even though each names a group the binary's consumers use — the boot
+All twelve are **mandatory** even though each names a group the binary's consumers use — the boot
 check fails closed so a deployment cannot go live missing a pinned group id. They are stable names,
 fixed in `.claude/rules/integration-events.md`; renaming one in a running environment re-reads the
 topic from the start.
@@ -44,6 +44,9 @@ topic from the start.
 | `YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP` | `warehouse.yard-management.events` (ADR 0010) |
 | `DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP` | `warehouse.dock-scheduling.events` (ADR 0010) |
 | `OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP` | `warehouse.outbound-shipping.events` (ADR 0011) |
+| `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP` | `warehouse.asrs-control.events` (ADR 0020) |
+| `MATERIAL_FLOW_CONTROL_EXCEPTIONS_MODE` | `off` (default) or `on`. `on` starts the thirteenth consumer of `warehouse.material-flow-control.events` (ADR 0016); any other value stops the boot |
+| `MATERIAL_FLOW_CONTROL_EXCEPTIONS_CONSUMER_GROUP` | **required only when the mode is `on`**; ignored while it is off, so an existing deployment boots unchanged |
 
 ## `cmd/mcp`
 

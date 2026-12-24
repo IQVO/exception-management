@@ -156,6 +156,16 @@ type triageBody struct {
 	Queue    string `json:"queue"`
 }
 
+// openBody is the body of POST /exceptions (ADR 0017): an operator's
+// assertion of an anomaly under a manual source type.
+type openBody struct {
+	SourceType    string          `json:"sourceType"`
+	SourceSubject string          `json:"sourceSubject"`
+	SiteID        *string         `json:"siteId"`
+	Note          string          `json:"note"`
+	Payload       json.RawMessage `json:"payload"`
+}
+
 type assignBody struct {
 	Assignee string `json:"assignee"`
 }

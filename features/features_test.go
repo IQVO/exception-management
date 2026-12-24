@@ -51,6 +51,7 @@ func (c *wall) Now() time.Time { return c.now }
 type app struct {
 	declare      *usecases.DeclareExceptionPolicy
 	open         *usecases.OpenOrTouchException
+	openManual   *usecases.OpenManualException
 	triage       *usecases.TriageException
 	assign       *usecases.AssignException
 	resolve      *usecases.ResolveException
@@ -70,6 +71,7 @@ func wire() (app, *memory.Cases, *memory.Policies, *memory.Events, *wall, *memor
 	return app{
 		declare:      &usecases.DeclareExceptionPolicy{Policies: policies, Events: events, Clock: clock},
 		open:         &usecases.OpenOrTouchException{Cases: cases, Policies: policies, Events: events, IDs: ids, Clock: clock},
+		openManual:   &usecases.OpenManualException{Cases: cases, Policies: policies, Events: events, IDs: ids, Clock: clock},
 		triage:       &usecases.TriageException{Cases: cases, Events: events, Clock: clock},
 		assign:       &usecases.AssignException{Cases: cases, Events: events, Clock: clock},
 		resolve:      &usecases.ResolveException{Cases: cases, Events: events, Clock: clock},
@@ -118,7 +120,7 @@ func (w *world) start() {
 	w.uc.consume.OpenOrTouch = w.uc.open
 	w.ctx = context.Background()
 	w.caseID, w.lastErr, w.errChecked, w.unchecked, w.closed = "", nil, false, nil, 0
-	mw := inboundhttp.NewIdempotency(memory.NewIdempotencyStore(), passthroughUoW{}, w.clock)
+	mw := inboundhttp.NewIdempotency(memory.NewIdempotencyStoreClock(w.clock), passthroughUoW{}, w.clock)
 	w.postgresDown.Store(false)
 	w.kafkaDown.Store(false)
 	// A 1ns verdict ttl: no cached verdict outlives a step.
@@ -129,6 +131,7 @@ func (w *world) start() {
 	w.httpSrv = httptest.NewServer(inboundhttp.NewRouter(&inboundhttp.Server{
 		List:         w.uc.list,
 		Get:          w.uc.get,
+		Open:         w.uc.openManual,
 		Triage:       w.uc.triage,
 		Assign:       w.uc.assign,
 		Resolve:      w.uc.resolve,
@@ -201,6 +204,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerCartonSteps(sc, w)
 	registerYardSteps(sc, w)
 	registerHeldStockSteps(sc, w)
+	registerWCSSteps(sc, w)
 	registerWave2Steps(sc, w)
 	registerRuleSteps(sc, w)
 }

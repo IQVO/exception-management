@@ -1,0 +1,66 @@
+{
+  "supportedInterfaces": [
+    {
+      "url": "http://exception-management-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "pushNotifications": false,
+    "streaming": false
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "description": "Exception Management agent for the warehouse (read-only): answers how the open exception caseload sits against its SLA clocks (open, breached, escalated, by severity and queue, optionally with the severity/queue/SLA policy declared per source type) and finds exception cases, one by id or a filtered list by status, queue, site and source type, with their SLA clock, occurrence count, assignee, resolution and audit trail. It reads this context's own state only; triaging, assigning and resolving a case and declaring a policy are REST operations and are not offered here.",
+  "name": "exception-management",
+  "provider": {
+    "organization": "IQVO",
+    "url": "https://github.com/IQVO/exception-management"
+  },
+  "skills": [
+    {
+      "description": "How the open caseload sits against its SLA clocks at generatedAt: openCases, breached (open cases past their SLA due time), escalated (cases the SLA sweeper flagged) and the open counts bySeverity and byQueue. With includePolicies=true it also returns the exception policy declared for every source type (latest version, severity, queue, slaMinutes and the auto-resolve rule or null). Read-only; takes no required argument.",
+      "examples": [
+        "{\"skill\":\"sla_status\",\"arguments\":{}}",
+        "{\"skill\":\"sla_status\",\"arguments\":{\"includePolicies\":true}}"
+      ],
+      "id": "sla_status",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "SLA status of the open exception caseload",
+      "tags": [
+        "exceptions",
+        "sla",
+        "read",
+        "authority:L1"
+      ]
+    },
+    {
+      "description": "Reads exception cases, newest opened first. Give caseId (starts with case-) to read exactly one case, or any of status (OPEN, TRIAGED, ASSIGNED or RESOLVED; omitted means every status, open and resolved alike), queue, siteId and sourceType (the full CloudEvents type that opened the case) to list the matching cases; caseId cannot be combined with the filters, and no argument lists every case. Each case carries its dedup identity, severity, queue, occurrenceCount, escalated flag, assignee, SLA clock (slaMinutes, slaDueAt), the frozen sourcePayload of the opening fact, the resolution once resolved and the audit trail. Read-only; an unknown caseId is answered as a 404 problem.",
+      "examples": [
+        "{\"skill\":\"find_exceptions\",\"arguments\":{\"status\":\"OPEN\",\"queue\":\"ps-main\"}}",
+        "{\"skill\":\"find_exceptions\",\"arguments\":{\"caseId\":\"case-1b4e28ba\"}}"
+      ],
+      "id": "find_exceptions",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Find exception cases",
+      "tags": [
+        "exceptions",
+        "cases",
+        "read",
+        "authority:L1"
+      ]
+    }
+  ],
+  "version": "1.0.0"
+}

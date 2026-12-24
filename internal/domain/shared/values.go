@@ -11,8 +11,8 @@ var (
 	ErrBlankSourceType = errors.New("shared: source type must not be blank")
 	// ErrBlankSourceSubject is a blank source subject.
 	ErrBlankSourceSubject = errors.New("shared: source subject must not be blank")
-	// ErrInvalidSite is a site id that is blank-ish but not empty.
-	ErrInvalidSite = errors.New("shared: site id must be empty or non-blank")
+	// ErrInvalidSite is a site id that is blank-ish but not empty, or that holds a NUL.
+	ErrInvalidSite = errors.New("shared: site id must be empty or non-blank and must not contain NUL")
 	// ErrBlankActor is a blank actor name.
 	ErrBlankActor = errors.New("shared: actor name must not be blank")
 )
@@ -44,12 +44,12 @@ type DedupKey struct {
 	SiteID        string
 }
 
-// keySep separates the key parts; U+001F (unit separator) cannot occur in a
-// validated part because it is an ECMA-262 space, so the join is injective.
+// keySep separates the key parts in String(), which is a display form.
 const keySep = "\x1f"
 
 // NewDedupKey validates and wraps the three key parts. SourceType and
-// SourceSubject must be non-blank; SiteID must be empty or non-blank.
+// SourceSubject must be non-blank without a NUL; SiteID must be empty or
+// non-blank without a NUL (PostgreSQL text cannot hold U+0000).
 func NewDedupKey(sourceType, sourceSubject, siteID string) (DedupKey, error) {
 	if !ValidText(sourceType) {
 		return DedupKey{}, ErrBlankSourceType
@@ -57,14 +57,17 @@ func NewDedupKey(sourceType, sourceSubject, siteID string) (DedupKey, error) {
 	if !ValidText(sourceSubject) {
 		return DedupKey{}, ErrBlankSourceSubject
 	}
-	if siteID != "" && IsBlank(siteID) {
+	if siteID != "" && (IsBlank(siteID) || HasNUL(siteID)) {
 		return DedupKey{}, ErrInvalidSite
 	}
 	return DedupKey{SourceType: sourceType, SourceSubject: sourceSubject, SiteID: siteID}, nil
 }
 
-// String renders the key as its unique-index form: the three parts joined by
-// U+001F, which no validated part can contain.
+// String renders the key for logs and tests: the three parts joined by U+001F.
+// It is a display form only, NOT injective (a validated part may hold U+001F,
+// which ECMA-262 does not count as white space), and nothing stores or
+// compares it: the unique index is over the three columns and Equal compares
+// the parts. Do not use it as a map key or an identity (PBT.md O-2).
 func (k DedupKey) String() string {
 	return k.SourceType + keySep + k.SourceSubject + keySep + k.SiteID
 }

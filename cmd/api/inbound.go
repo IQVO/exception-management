@@ -18,7 +18,7 @@ import (
 	"github.com/claudioed/exception-management/internal/application/usecases"
 )
 
-// The inbound side of the composition root: the ten fact consumers (and
+// The inbound side of the composition root: the eleven fact consumers (and
 // the correlation consumer) of .claude/rules/integration-events.md and the
 // SLA sweep ticker. All of it runs on the real Postgres adapters — no
 // memory doubles reach cmd/.
@@ -50,7 +50,7 @@ func newOpenOrTouch(cases ports.ExceptionCaseRepo, policies ports.ExceptionPolic
 }
 
 // buildConsumers wires the use cases over the Postgres adapters and the
-// eleven consumers over the pinned group ids (each id from its own
+// twelve consumers over the pinned group ids (each id from its own
 // environment variable, never a literal — .claude/rules/integration-events.md).
 func buildConsumers(cfg bootConfig, pool *pgxpool.Pool, uow ports.UnitOfWork, clock ports.Clock, logger *slog.Logger) []*kafkain.Consumer {
 	cases := postgres.NewCaseRepo(pool)
@@ -66,6 +66,10 @@ func buildConsumers(cfg bootConfig, pool *pgxpool.Pool, uow ports.UnitOfWork, cl
 		Processed: processed, Cases: cases, Events: events,
 		Clock: clock, UnitOfWork: uow,
 	}
+	closeOnFact := &usecases.AutoResolveOnClosingFact{
+		Processed: processed, Cases: cases, Events: events,
+		Clock: clock, UnitOfWork: uow,
+	}
 	openCarton := &usecases.OpenCartonDiscrepancy{Consume: consume}
 	openYardCheck := &usecases.OpenYardCheckDiscrepancies{Processed: processed, OpenOrTouch: consume.OpenOrTouch, UnitOfWork: uow}
 	correlate := &usecases.ConsumeCorrelation{
@@ -76,7 +80,7 @@ func buildConsumers(cfg bootConfig, pool *pgxpool.Pool, uow ports.UnitOfWork, cl
 		UnitOfWork: uow,
 	}
 	g := cfg.consumerGroups
-	return []*kafkain.Consumer{
+	consumers := []*kafkain.Consumer{
 		kafkain.NewFulfillmentExceptionsConsumer(cfg.brokers, g["FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP"], consume, logger),
 		kafkain.NewWorkPlanningExceptionsConsumer(cfg.brokers, g["WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP"], consume, logger),
 		kafkain.NewNetworkFulfillmentExceptionsConsumer(cfg.brokers, g["NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP"], consume, logger),
@@ -87,11 +91,39 @@ func buildConsumers(cfg bootConfig, pool *pgxpool.Pool, uow ports.UnitOfWork, cl
 		kafkain.NewYardExceptionsConsumer(cfg.brokers, g["YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP"], consume, openYardCheck, logger),
 		kafkain.NewDockSchedulingExceptionsConsumer(cfg.brokers, g["DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP"], consume, logger),
 		kafkain.NewOutboundShippingExceptionsConsumer(cfg.brokers, g["OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP"], consume, logger),
+		kafkain.NewAsrsControlExceptionsConsumer(cfg.brokers, g["ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP"], consume, closeOnFact, logger),
 		kafkain.NewOrderCorrelationConsumer(cfg.brokers, g["ORDER_CORRELATION_CONSUMER_GROUP"], correlate, logger),
 	}
+	if cfg.mfcExceptions {
+		// ADR 0016: opt-in, one more goroutine in this pod, no new pod.
+		consumers = append(consumers,
+			kafkain.NewMaterialFlowControlExceptionsConsumer(cfg.brokers, cfg.mfcGroup, consume, logger, newCaseMetrics(logger)))
+	}
+	return consumers
 }
 
-// startInbound boots the eleven consumers and the SLA sweep ticker. A
+// fixedErrSenders are the goroutines besides the consumers that report a
+// fatal error on errCh: the HTTP server and the outbox relay.
+const fixedErrSenders = 2
+
+// errChannelCapacity sizes errCh so that every sender can report without
+// blocking: one slot per consumer buildConsumers starts (each pinned group,
+// plus the opt-in material-flow-control consumer when on) and one per
+// fixed sender.
+func errChannelCapacity(cfg bootConfig) int {
+	return len(consumerGroupEnvs) + wcsConsumerCount(cfg) + fixedErrSenders
+}
+
+// wcsConsumerCount is how many material-flow-control consumers the boot
+// configuration asks for: 0 while the mode is off (today's behaviour), else 1.
+func wcsConsumerCount(cfg bootConfig) int {
+	if cfg.mfcExceptions {
+		return 1
+	}
+	return 0
+}
+
+// startInbound boots the twelve consumers and the SLA sweep ticker. A
 // consumer that returns anything other than ctx.Cancellation is a DEATH:
 // it lands on errCh, run returns the error and the process exits non-zero
 // — the pod restarts (the fleet rule; a silently dead consumer is a
@@ -134,7 +166,7 @@ func startInbound(ctx context.Context, cfg bootConfig, pool *pgxpool.Pool, uow p
 			case <-ticker.C:
 				flagged, err := sweep.Execute(ctx)
 				if err != nil {
-					logger.Error("sla sweep failed; the next tick retries", "error", err)
+					logger.Error("sla sweep failed; the next tick retries", "error", sanitizeErr(err))
 					continue
 				}
 				if len(flagged) > 0 {

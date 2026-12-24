@@ -36,10 +36,12 @@ threshold, an at-risk acknowledgement, a count discrepancy, an unexpected
 return); this API is where operators triage, assign and resolve those
 cases, and where the handling policy per source type is declared.
 
-There is deliberately **no case creation over REST** (`POST /exceptions`
-is always a keyed `405`): a case is always a consumed fact, and a
-repeated fact touches the open case (occurrence
-count, `lastSeenAt`) instead of opening another. `status` runs
+A case is a consumed fact, and a repeated fact touches the open case
+(occurrence count, `lastSeenAt`) instead of opening another. The one
+exception is the narrow operator lane `POST /exceptions` (ADR 0017,
+**Proposed**): a person opens a case under a manual source type only, the
+operator recorded; it never touches a case and never impersonates a
+producer. `status` runs
 `OPEN -> TRIAGED -> ASSIGNED -> RESOLVED`; `RESOLVED` requires a
 resolution code and is terminal; `escalated` is a flag set by the SLA
 sweeper, never a state and never a blocker.
@@ -47,9 +49,12 @@ sweeper, never a state and never a blocker.
 Events are published as CloudEvents on
 `warehouse.exception-management.events` through a transactional outbox
 (see `apis/asyncapi.yaml`, ADR 0004). Every `POST` is idempotent: send an
-`Idempotency-Key`; a replay carries `Idempotency-Replayed: true`. A
+`Idempotency-Key`; a replay carries `Idempotency-Replayed: true`, for
+24 hours — a stored answer older than that is deleted by an hourly
+purge and the key is free again (ADR 0015). A
 refusal is replayed only when it is final for the request (ADR 0015): a
-retryable one (404 `case-not-found`, 409 `concurrent-modification`)
+retryable one (404 `case-not-found`, 409 `concurrent-modification`, 409
+`exception-already-open`, 422 `policy-undeclared`)
 releases the key, so a retry executes again. Lists
 are keyset-paged (`limit`, `cursor`) and answer `{items, nextCursor}`.
 Errors are RFC 7807 problem

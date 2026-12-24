@@ -48,12 +48,13 @@ env_value() { # env_value <rendered> <NAME>
 [[ "$(env_value "$deployment" CARTON_DISCREPANCY_CONSUMER_GROUP)" == "exception-management-carton-discrepancy" ]] || fail "CARTON_DISCREPANCY_CONSUMER_GROUP is not rendered from config.cartonDiscrepancyConsumerGroup"
 [[ "$(env_value "$deployment" YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP)" == "exception-management-yard-management" ]] || fail "YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP is not rendered from config.yardManagementExceptionsConsumerGroup"
 [[ "$(env_value "$deployment" DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP)" == "exception-management-dock-scheduling" ]] || fail "DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP is not rendered from config.dockSchedulingExceptionsConsumerGroup"
+[[ "$(env_value "$deployment" ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP)" == "exception-management-asrs-control" ]] || fail "ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP is not rendered from config.asrsControlExceptionsConsumerGroup"
 grep -A4 'name: DATABASE_URL$' <<<"$deployment" | grep -q 'secretKeyRef:' || fail "DATABASE_URL must come from a Secret (secretKeyRef)"
 grep -A6 'name: MIGRATIONS_DATABASE_URL$' <<<"$deployment" | grep -q 'optional: true' || fail "MIGRATIONS_DATABASE_URL must be an optional secretKeyRef"
 for var in KAFKA_BROKERS FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP \
   NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP ORDER_CORRELATION_CONSUMER_GROUP \
   INVENTORY_EXCEPTIONS_CONSUMER_GROUP HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP RETURNS_EXCEPTIONS_CONSUMER_GROUP CARTON_DISCREPANCY_CONSUMER_GROUP \
-  YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP; do
+  YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP; do
   grep -q "^  $var: " <<<"$configmap" || fail "the ConfigMap does not carry $var"
 done
 if grep -qE '^  (MIGRATIONS_)?DATABASE_URL:' <<<"$configmap"; then fail "a DSN must never land in the ConfigMap"; fi
@@ -69,7 +70,8 @@ renamed="$(render_only deployment.yaml "${base[@]}" \
   --set config.returnsExceptionsConsumerGroup=g-ret \
   --set config.cartonDiscrepancyConsumerGroup=g-carton \
   --set config.yardManagementExceptionsConsumerGroup=g-yard \
-  --set config.dockSchedulingExceptionsConsumerGroup=g-dock)"
+  --set config.dockSchedulingExceptionsConsumerGroup=g-dock \
+  --set config.asrsControlExceptionsConsumerGroup=g-asrs)"
 [[ "$(env_value "$renamed" FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP)" == "g-ff" ]] || fail "config.fulfillmentExceptionsConsumerGroup does not reach FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP"
 [[ "$(env_value "$renamed" WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP)" == "g-wp" ]] || fail "config.workPlanningExceptionsConsumerGroup does not reach WORK_PLANNING_EXCEPTIONS_CONSUMER_GROUP"
 [[ "$(env_value "$renamed" NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP)" == "g-nf" ]] || fail "config.networkFulfillmentExceptionsConsumerGroup does not reach NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP"
@@ -80,6 +82,7 @@ renamed="$(render_only deployment.yaml "${base[@]}" \
 [[ "$(env_value "$renamed" CARTON_DISCREPANCY_CONSUMER_GROUP)" == "g-carton" ]] || fail "config.cartonDiscrepancyConsumerGroup does not reach CARTON_DISCREPANCY_CONSUMER_GROUP"
 [[ "$(env_value "$renamed" YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP)" == "g-yard" ]] || fail "config.yardManagementExceptionsConsumerGroup does not reach YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP"
 [[ "$(env_value "$renamed" DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP)" == "g-dock" ]] || fail "config.dockSchedulingExceptionsConsumerGroup does not reach DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP"
+[[ "$(env_value "$renamed" ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP)" == "g-asrs" ]] || fail "config.asrsControlExceptionsConsumerGroup does not reach ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP"
 
 # --- no in-memory / permissive mode, ever ------------------------------------
 no_mode() { # no_mode <label> <rendered>
@@ -411,7 +414,7 @@ if render_only mcp-route.yaml "${base[@]}" --set mcp.enabled=true 2>&1 | grep -q
   fail "the mcp route must stay off until mcp.route.enabled"
 fi
 # With everything on (ct lint's values file): the api route strips
-# /api/exception-management, the mcp route rewrites to /mcp and both carry
+# /api/exception-management, the mcp route rewrites to /mcp; only the api route carries
 # the konghq.com/plugins annotation naming three rendered KongPlugins (the
 # deep contract — forbidden plugins, cors headers, backends — is
 # tests/test_kong_config.py).
@@ -424,6 +427,7 @@ mcp_route="$(render_only mcp-route.yaml "${everything[@]}")"
 grep -q 'value: /api/mcp/exception-management' <<<"$mcp_route" || fail "the mcp HTTPRoute does not match /api/mcp/exception-management"
 grep -q 'replacePrefixMatch: /mcp' <<<"$mcp_route" || fail "the mcp HTTPRoute does not rewrite to /mcp"
 grep -q "name: $release-mcp" <<<"$mcp_route" || fail "the mcp HTTPRoute does not target the -mcp Service"
+if grep -q 'konghq.com/' <<<"$mcp_route"; then fail "the mcp HTTPRoute must carry no Kong annotation (the Agent Router serves it, ADR 0015)"; fi
 # The a2a route stays off until a2a.route.enabled, even with a2a on; with it on
 # it matches /api/a2a/exception-management, rewrites to / (so the well-known
 # agent card stays reachable under the same prefix) and targets the -a2a Service.
@@ -434,7 +438,7 @@ a2a_route="$(render_only a2a-route.yaml "${everything[@]}")"
 grep -q 'value: /api/a2a/exception-management' <<<"$a2a_route" || fail "the a2a HTTPRoute does not match /api/a2a/exception-management"
 grep -q 'replacePrefixMatch: /$' <<<"$a2a_route" || fail "the a2a HTTPRoute does not rewrite to /"
 grep -q "name: $release-a2a" <<<"$a2a_route" || fail "the a2a HTTPRoute does not target the -a2a Service"
-grep -q 'konghq.com/plugins:' <<<"$a2a_route" || fail "the a2a HTTPRoute has no konghq.com/plugins annotation"
+if grep -q 'konghq.com/' <<<"$a2a_route"; then fail "the a2a HTTPRoute must carry no Kong annotation (the Agent Router serves it, ADR 0014)"; fi
 plugins="$(render_only kong-plugins.yaml "${everything[@]}")"
 for plugin in cors prometheus opentelemetry; do
   grep -q "plugin: $plugin" <<<"$plugins" || fail "the $plugin KongPlugin does not render when enabled"

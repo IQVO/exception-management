@@ -10,10 +10,11 @@ sidebar_position: 1
 The application layer (`internal/application/usecases`) is thin: each use
 case enforces one cross-aggregate rule, loads what it needs through the
 ports, saves inside one unit of work and returns the events for the outbox.
-Fourteen use cases are listed below, plus two thin wrappers that claim the
+Fifteen use cases are listed below, plus two thin wrappers that claim the
 CloudEvents id before calling one of them (`ConsumeFact` and
-`ConsumeCorrelation`, `consume_fact.go`). There is no use case that creates
-a case from REST and none that reopens a resolved case.
+`ConsumeCorrelation`, `consume_fact.go`). The only use case that creates a case
+from REST is the narrow operator lane `OpenManualException` ([ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed*); none
+reopens a resolved case.
 
 ## Consumer-driven use cases
 
@@ -34,6 +35,17 @@ appointment no-show, a missed load) becomes either:
   `lastSeenAt` advanced, one TOUCHED audit entry, no event.
 - **Touch on a resolved case** — a fact arriving after RESOLUTION still
   counts (occurrence + 1) but NEVER reopens the case.
+- **Separate decision** (ADR 0018) — a `StagedHoldShortfall` is one decision
+  per hold: its touch of an open case records the arriving payload (the
+  latest quantities), and when the line's latest case is RESOLVED it opens a
+  new case instead of touching the resolved one.
+- **Escalating fact** (ADR 0019) — an `AcknowledgementDeadlineAtRisk` with
+  `phase: OVERDUE` also sets the escalated flag and raises
+  `ExceptionEscalated`, once per case, saved as its own version in the same
+  transaction. If the latest case was resolved strictly before the fact's
+  `acknowledgeBy`, a NEW case opens (already escalated) beside it; resolved
+  at or after it, the resolved case is only touched. `APPROACHING`, an
+  absent or unknown phase never escalate and never clear the flag.
 
 The CloudEvents `id` is claimed in the same transaction as the effect; a
 replayed id is a no-op that still commits the offset. A source type with no
@@ -64,7 +76,7 @@ policy of its source type carries an auto-resolve rule:
 A bounded ticker (default once a minute, `SLA_SWEEP_INTERVAL`) passes `now`
 to the pure `BreachesAt`: every open case past its `slaDueAt` that has not
 been flagged gets the escalated flag and raises `ExceptionEscalated`
-exactly once. The sweeper reports facts; it never blocks work.
+exactly once (a case a source already escalated, ADR 0019, is skipped). The sweeper reports facts; it never blocks work.
 
 ### 4. `OpenCartonDiscrepancy` (`carton_discrepancy.go`)
 
@@ -132,6 +144,18 @@ history is append-only. Raises `ExceptionPolicyDeclared`. A redeclare
 racing another writer of the same next version is
 `409 concurrent-modification`.
 
+### 15. `OpenManualException` (`open_manual.go`)
+
+`POST /exceptions` with `{sourceType, sourceSubject, siteId?, note, payload?}` and a required
+`X-Actor`: an operator opens a case by hand ([ADR 0017](/docs/adr/0017-manual-case-opening-narrow-lane), *Proposed*). The source type must be on the
+manual allow-list (`ManualSourceTypes`; `422 manual-source-type-not-allowed` otherwise, so a
+person never forges a producer's fact) and have a declared policy (`422 policy-undeclared`).
+The `Idempotency-Key` seeds the `source_event_id`, so a retry replays the case. A case that
+already owns the dedup key (open or resolved) is never touched: `409 exception-already-open`.
+`exceptioncase.OpenManual` records the operator on the `OPENED` audit entry and on
+`ExceptionOpened` (`actor`); the frozen payload carries `{manual: true, opened_by, note}`. Counted
+on the Tier 2 counter like a consumed fact.
+
 ## Read use cases
 
 ### 11. `ListOpenExceptions` (`reads.go`)
@@ -170,3 +194,13 @@ All reads project the `exception_cases` table directly (the case row IS
 the snapshot — migration 0001 deliberately has no separate read-model
 tables: the case freezes its own evidence, ADR 0003). `internal/application/views`
 holds the wire DTOs; no aggregate type leaks past the application layer.
+
+### `AutoResolveOnClosingFact` (`close_on_fact.go`, ADR 0020)
+
+One consumed closing fact (`StoragePositionUnblocked`) auto-resolves the
+case its subject owns (`StoragePositionBlocked`, block id): the close is
+definitional, the rule id is `<case type>-><closing type>`, and the
+CloudEvents id is claimed in the same transaction. No case = no-match: the
+claim commits, nothing is opened (an Unblocked that overtook its Blocked
+leaves no phantom case; the consumer logs it at INFO). A case already
+resolved is a duplicate.

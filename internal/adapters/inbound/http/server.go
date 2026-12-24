@@ -21,6 +21,11 @@ const DefaultServiceName = "exception-management"
 // (cmd/exceptions-reports).
 const DefaultReportsServiceName = "exception-management-reports"
 
+// healthzPath is the kubelet's liveness probe: it fires every few seconds per
+// pod, so both routers exclude it from otelchi spans and the request-duration
+// histogram (readiness, /readyz, stays instrumented).
+const healthzPath = "/healthz"
+
 // serviceNameOr is name, or fallback when name is empty.
 func serviceNameOr(name, fallback string) string {
 	if name != "" {
@@ -52,6 +57,7 @@ func actorFor(r *http.Request) string {
 type Server struct {
 	List         *usecases.ListOpenExceptions
 	Get          *usecases.GetException
+	Open         *usecases.OpenManualException
 	Triage       *usecases.TriageException
 	Assign       *usecases.AssignException
 	Resolve      *usecases.ResolveException
@@ -78,10 +84,9 @@ type Server struct {
 
 // NewRouter builds the chi router for every endpoint of apis/openapi.yaml
 // (.claude/rules/rest-api.md). Every POST sits in the Idempotency group
-// (REST guideline R3), POST /exceptions included: it exists only to answer
-// 405 with the reason (there is deliberately no case-creation endpoint:
-// every case opens from a consumed fact, ADR 0001), and like every POST it
-// demands a key first and stores and replays that deterministic answer.
+// (REST guideline R3), POST /exceptions included: the narrow manual lane of
+// ADR 0017 (an operator opens a case under a manual source type; every other
+// case still opens from a consumed fact, ADR 0001).
 //
 // The middleware order is the fleet observability standard (ADR 0014):
 // RequestID, otelchi (the server span, named after the route pattern), the
@@ -93,8 +98,23 @@ func NewRouter(s *Server) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
-	r.Use(otelchi.Middleware(serviceNameOr(s.ServiceName, DefaultServiceName), otelchi.WithChiRoutes(r)))
-	r.Use(otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceNameOr(s.ServiceName, DefaultServiceName))))
+	name := serviceNameOr(s.ServiceName, DefaultServiceName)
+	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
+	// traces free of health-check noise.
+	r.Use(otelchi.Middleware(name, otelchi.WithChiRoutes(r),
+		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != healthzPath })))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(name))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == healthzPath {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
 	r.Use(requestlog.RequestLogger(s.Logger))
 	r.Use(recoverPanic)
 	r.Use(rejectNUL)
@@ -112,7 +132,7 @@ func NewRouter(s *Server) http.Handler {
 		if s.Idempotency != nil {
 			r.Use(s.Idempotency)
 		}
-		r.Post("/exceptions", s.handleNoPostExceptions)
+		r.Post("/exceptions", s.handleOpenException)
 		r.Post("/exceptions/{caseId}/triage-decisions", s.handleTriageException)
 		r.Post("/exceptions/{caseId}/assignments", s.handleAssignException)
 		r.Post("/exceptions/{caseId}/resolutions", s.handleResolveException)
@@ -122,14 +142,6 @@ func NewRouter(s *Server) http.Handler {
 	r.NotFound(s.handleNotFound)
 	r.MethodNotAllowed(s.handleMethodNotAllowed)
 	return r
-}
-
-// handleNoPostExceptions backs POST /exceptions, which the contract
-// documents as a permanent 405: every case opens from a consumed fact
-// (ADR 0001), so there is no create endpoint to call.
-func (s *Server) handleNoPostExceptions(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Allow", "GET")
-	writeProblem(w, r, methodNotAllowed, "there is deliberately no POST /exceptions: every case opens from a consumed fact (ADR 0001)")
 }
 
 // handleMethodNotAllowed answers any other method/path mismatch with the

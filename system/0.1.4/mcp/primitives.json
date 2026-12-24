@@ -1,0 +1,489 @@
+{
+  "apiVersion": "warehouse/mcp-primitives/v1",
+  "server": "com.warehouse.wes/exception-management",
+  "tools": [
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read one exception case by id: the dedup identity, status, severity, queue, occurrence_count, escalated flag, assignee, the SLA clock (sla_minutes, sla_due_at), the frozen source_payload, the resolution (resolution_code, root_cause, note, resolved_at) once resolved — manually or auto-resolved, which also carries auto_resolve_rule_id and the correlated event — and the audit trail. Read-only; fails with case-not-found for an unknown id and invalid-case-id for a blank one.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "description": "the exception case id, starting with case-, e.g. case-1b4e28ba"
+          }
+        },
+        "required": [
+          "case_id"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_exception",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "case_id": {
+            "type": "string"
+          },
+          "source_type": {
+            "type": "string"
+          },
+          "source_subject": {
+            "type": "string"
+          },
+          "site_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "queue": {
+            "type": "string"
+          },
+          "occurrence_count": {
+            "type": "integer"
+          },
+          "escalated": {
+            "type": "boolean"
+          },
+          "assignee": {
+            "type": "string"
+          },
+          "resolution_code": {
+            "type": "string"
+          },
+          "root_cause": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "resolved_at": {
+            "type": "string"
+          },
+          "auto_resolve_rule_id": {
+            "type": "string"
+          },
+          "correlated_type": {
+            "type": "string"
+          },
+          "correlated_event_id": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "type": "string"
+          },
+          "sla_minutes": {
+            "type": "integer"
+          },
+          "sla_due_at": {
+            "type": "string"
+          },
+          "source_event_id": {
+            "type": "string"
+          },
+          "source_payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "audit": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "action",
+                "actor",
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "source_type",
+          "source_subject",
+          "status",
+          "severity",
+          "queue",
+          "occurrence_count",
+          "escalated",
+          "opened_at",
+          "last_seen_at",
+          "sla_minutes",
+          "sla_due_at",
+          "source_event_id",
+          "source_payload",
+          "audit",
+          "version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the exception policy declared for every source type, ordered by source type: the latest version, the severity and queue a new case of that type opens with, sla_minutes, and auto_resolve — null when the type has no rule, else {on_type, within_minutes}, the correlated CloudEvents type and window within which it auto-resolves the case. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "name": "get_exception_policies",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "source_type": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "severity": {
+                  "type": "string"
+                },
+                "queue": {
+                  "type": "string"
+                },
+                "sla_minutes": {
+                  "type": "integer"
+                },
+                "auto_resolve": {
+                  "type": [
+                    "null",
+                    "object"
+                  ],
+                  "properties": {
+                    "on_type": {
+                      "type": "string"
+                    },
+                    "within_minutes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "on_type",
+                    "within_minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                "declared_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source_type",
+                "version",
+                "severity",
+                "queue",
+                "sla_minutes",
+                "auto_resolve",
+                "declared_at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read how the open caseload sits against its SLA clocks at generated_at: open_cases, breached (open cases past their sla_due_at), escalated (cases the SLA sweeper flagged) and the open counts by_severity and by_queue. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "name": "get_sla_report",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "generated_at": {
+            "type": "string"
+          },
+          "open_cases": {
+            "type": "integer"
+          },
+          "breached": {
+            "type": "integer"
+          },
+          "escalated": {
+            "type": "integer"
+          },
+          "by_severity": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "by_queue": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "generated_at",
+          "open_cases",
+          "breached",
+          "escalated",
+          "by_severity",
+          "by_queue"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the exception cases of the warehouse, newest opened first, one page at a time (limit, 1 to 500, omitted means 100; pass the returned next_cursor as cursor to get the next page — it is absent on the last page), optionally narrowed by status (OPEN, TRIAGED, ASSIGNED or RESOLVED; omitted means every status, open and resolved alike — resolve activity is part of the record), queue, site and/or the CloudEvents source type that opened them. Each case carries its dedup identity (source_type, source_subject, site_id), severity, queue, occurrence_count (how often the same exception happened), escalated flag, assignee when one exists, the SLA clock (sla_minutes, sla_due_at), the frozen source_payload of the opening fact and the audit trail of accepted transitions. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "keep only cases in this status: OPEN, TRIAGED, ASSIGNED or RESOLVED; omitted means every status, open and resolved alike"
+          },
+          "queue": {
+            "type": "string",
+            "description": "keep only cases of this queue; omitted means every queue"
+          },
+          "site_id": {
+            "type": "string",
+            "description": "keep only cases of this site; omitted means every site"
+          },
+          "source_type": {
+            "type": "string",
+            "description": "keep only cases opened by this CloudEvents source type; omitted means every source type"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "page size, 1 to 500; omitted or 0 means 100"
+          },
+          "cursor": {
+            "type": "string",
+            "description": "the opaque next_cursor returned by the previous page; omitted means the first page"
+          }
+        },
+        "additionalProperties": false
+      },
+      "name": "list_open_exceptions",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "case_id": {
+                  "type": "string"
+                },
+                "source_type": {
+                  "type": "string"
+                },
+                "source_subject": {
+                  "type": "string"
+                },
+                "site_id": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string"
+                },
+                "queue": {
+                  "type": "string"
+                },
+                "occurrence_count": {
+                  "type": "integer"
+                },
+                "escalated": {
+                  "type": "boolean"
+                },
+                "assignee": {
+                  "type": "string"
+                },
+                "resolution_code": {
+                  "type": "string"
+                },
+                "root_cause": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "resolved_at": {
+                  "type": "string"
+                },
+                "auto_resolve_rule_id": {
+                  "type": "string"
+                },
+                "correlated_type": {
+                  "type": "string"
+                },
+                "correlated_event_id": {
+                  "type": "string"
+                },
+                "opened_at": {
+                  "type": "string"
+                },
+                "last_seen_at": {
+                  "type": "string"
+                },
+                "sla_minutes": {
+                  "type": "integer"
+                },
+                "sla_due_at": {
+                  "type": "string"
+                },
+                "source_event_id": {
+                  "type": "string"
+                },
+                "source_payload": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "audit": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string"
+                      },
+                      "actor": {
+                        "type": "string"
+                      },
+                      "at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "actor",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "case_id",
+                "source_type",
+                "source_subject",
+                "status",
+                "severity",
+                "queue",
+                "occurrence_count",
+                "escalated",
+                "opened_at",
+                "last_seen_at",
+                "sla_minutes",
+                "sla_due_at",
+                "source_event_id",
+                "source_payload",
+                "audit",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "resources": [
+    {
+      "description": "How the open exception caseload sits against its SLA clocks at generated_at: open_cases, breached (open cases past their sla_due_at), escalated (cases the SLA sweeper flagged) and the open counts by_severity and by_queue. The same bounded read model the get_sla_report tool returns.",
+      "mimeType": "application/json",
+      "name": "sla-report",
+      "uri": "warehouse://exception-management/sla-report"
+    }
+  ],
+  "resourceTemplates": [],
+  "prompts": [
+    {
+      "description": "Standard operating procedure for reading the exception caseload against its SLA clocks and recommending which cases a human triages, assigns or resolves first.",
+      "name": "triage_exception_caseload"
+    }
+  ]
+}

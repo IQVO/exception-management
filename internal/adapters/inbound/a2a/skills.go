@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -165,7 +166,7 @@ func decodeStrict(raw []byte, dst any) error {
 	if err := dec.Decode(dst); err != nil {
 		return err
 	}
-	if dec.More() {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return errors.New("unexpected data after the JSON document")
 	}
 	return nil
@@ -285,6 +286,6 @@ func problemFromUseCase(err error) *problem {
 	if errors.Is(err, ports.ErrNotFound) {
 		return newProblem(404, "case-not-found", "Exception case not found", "exception case not found")
 	}
-	slog.Error("a2a skill failed", "error", err)
+	slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
 	return newProblem(500, "internal-error", "Internal server error", "an unexpected error occurred")
 }

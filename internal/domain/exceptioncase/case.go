@@ -1,7 +1,8 @@
 // Package exceptioncase holds the ExceptionCase aggregate (ADR 0002): one
 // owned anomaly with a fixed status machine (OPEN -> TRIAGED -> ASSIGNED ->
 // RESOLVED, ESCALATED a flag), a dedup key with occurrence counting, an SLA
-// clock, a frozen copy of the source payload and an audit trail that grows
+// clock, a frozen copy of the source payload (refreshed on touch only for a
+// StagedHoldShortfall open case, ADR 0018) and an audit trail that grows
 // by exactly one entry per accepted transition. Pure Go: no I/O, no clock
 // reads; it imports nothing outside internal/domain.
 package exceptioncase
@@ -110,11 +111,31 @@ type OpenInput struct {
 // Open creates an OPEN case at version 1 and raises ExceptionOpened. It is
 // called only when NO case exists for the dedup key (open or resolved); the
 // one-open-case-per-key rule spans cases, so OpenOrTouch and the use case
-// enforce it (ADR 0002).
+// enforce it (ADR 0002). The audit entry and the event name the system as
+// the actor: a consumed fact opened the case.
 func Open(in OpenInput) (*Case, error) {
 	if err := validateOpen(in); err != nil {
 		return nil, err
 	}
+	return open(in, shared.System()), nil
+}
+
+// OpenManual is Open for a case a person asserted by hand (ADR 0017): the
+// same invariants (validateOpen), but the OPENED audit entry and the
+// ExceptionOpened event record the operator. Only an operator actor is
+// accepted: the system and a policy open cases through facts, never here.
+func OpenManual(in OpenInput, actor shared.Actor) (*Case, error) {
+	if actor.Kind != shared.ActorOperator || !actor.Valid() {
+		return nil, shared.ErrBlankActor
+	}
+	if err := validateOpen(in); err != nil {
+		return nil, err
+	}
+	return open(in, actor), nil
+}
+
+// open builds the case of an already validated input.
+func open(in OpenInput, actor shared.Actor) *Case {
 	at := in.At.UTC()
 	payload := bytes.Clone(in.Payload)
 	c := &Case{
@@ -130,7 +151,7 @@ func Open(in OpenInput) (*Case, error) {
 		sourceEventID: in.SourceEventID,
 		sourcePayload: payload,
 		version:       1,
-		audit:         []AuditEntry{{Action: ActionOpened, Actor: shared.System(), At: at}},
+		audit:         []AuditEntry{{Action: ActionOpened, Actor: actor, At: at}},
 	}
 	c.raise(ExceptionOpened{
 		Header:        c.header(at),
@@ -140,8 +161,9 @@ func Open(in OpenInput) (*Case, error) {
 		SLADueAt:      c.SLADueAt(),
 		SourceEventID: c.sourceEventID,
 		SourcePayload: bytes.Clone(payload),
+		Actor:         actor,
 	})
-	return c, nil
+	return c
 }
 
 // OpenOrTouch is the dedup decision of ADR 0002: a fact for a key whose
@@ -251,7 +273,8 @@ func (c *Case) BreachesAt(now time.Time) bool { return !now.Before(c.SLADueAt())
 // SourceEventID returns the CloudEvents id of the fact that opened the case.
 func (c *Case) SourceEventID() string { return c.sourceEventID }
 
-// SourcePayload returns a copy of the frozen source payload.
+// SourcePayload returns a copy of the source payload: frozen at open, except
+// a case touched through TouchWithPayload (ADR 0018).
 func (c *Case) SourcePayload() []byte { return bytes.Clone(c.sourcePayload) }
 
 // ResolutionCode returns the resolution code ("" until resolved).

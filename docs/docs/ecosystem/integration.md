@@ -17,12 +17,14 @@ flowchart LR
     FE["fulfillment-execution\nTaskCPTMissed · PackageDiverted ·\nWeightDiscrepancyDetected"]
     WP["work-planning\nBacklogThresholdBreached"]
     NF["network-fulfillment\nAcknowledgementDeadlineAtRisk ·\nOrphanedHoldCancelled"]
-    IS["inventory-storage\nDiscrepancyDetected ·\nItemUnlocated ·\nStockHeld/StockReleased/\nStockDispositioned (ADR 0012)"]
+    AC["asrs-control\nStoragePositionBlocked/\nStoragePositionUnblocked (ADR 0020)"]
+    IS["inventory-storage\nDiscrepancyDetected ·\nItemUnlocated ·\nStagedHoldShortfall (ADR 0018) ·\nStockHeld/StockReleased/\nStockDispositioned (ADR 0012)"]
     RP["returns-processing\nUnexpectedReturnReceived"]
     IR["inbound-receiving\nCartonDiscrepancyRaised"]
     YM["yard-management\nVisitRejected · SealExceptionRaised ·\nTrailerDwellExceeded · YardCheckClosed"]
     DS["dock-scheduling\nDockAppointmentNoShow"]
     OS["outbound-shipping\nPackageMissedLoad"]
+    MFC["material-flow-control (opt-in, ADR 0016)\nContainerSentToClarification ·\nTransportFailed (SUBSYSTEM_FAULT, TIMEOUT)"]
   end
   OM["order-management\nOrderRepromised (correlation only)"]
   EM["exception-management"]
@@ -38,6 +40,7 @@ flowchart LR
   YM --> EM
   DS --> EM
   OS --> EM
+  MFC --> EM
   OM -.->|auto-resolve window| EM
   EM -->|"warehouse.exception-management.events"| CONS["future consumers (none evidenced)"]
   EM -->|"warehouse.exception-management.analytics"| PRJ["cmd/exceptions-projector\n(analytical DB writer)"]
