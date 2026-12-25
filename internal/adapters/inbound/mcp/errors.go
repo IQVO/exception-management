@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/claudioed/exception-management/internal/application/errdesc"
 	"github.com/claudioed/exception-management/internal/application/ports"
 	"github.com/claudioed/exception-management/internal/application/usecases"
 )
@@ -49,6 +50,6 @@ func mapError(err error) error {
 	if slug, ok := slugFor(err); ok {
 		return toolError(slug, err.Error())
 	}
-	slog.Error("mcp tool failed with an unexpected error", "error", logReplacer.Replace(err.Error()))
+	slog.Error("mcp tool failed with an unexpected error", "error", logReplacer.Replace(errdesc.Describe(err)))
 	return toolError("internal-error", "an unexpected internal error occurred")
 }

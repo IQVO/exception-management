@@ -43,6 +43,8 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+
+	"github.com/claudioed/exception-management/internal/adapters/kafka/kafkaspan"
 )
 
 // Reader is the subset of *kafkago.Reader a consumer needs, so unit tests
@@ -181,7 +183,12 @@ func (l *consumeLoop) run(ctx context.Context) error {
 		// already durable (the processed-events claim), and if the process
 		// dies first the redelivery is skipped by that same claim.
 		if err := l.retryUntilOK(ctx, policy, sleep, "offset commit", msg, func() error {
-			return l.reader.CommitMessages(ctx, msg)
+			err := l.reader.CommitMessages(ctx, msg)
+			if err != nil && ctx.Err() == nil {
+				_, span := kafkaspan.Consume(ctx, msg)
+				kafkaspan.End(span, fmt.Errorf("offset commit: %w", err))
+			}
+			return err
 		}); err != nil {
 			return err
 		}
@@ -207,7 +214,7 @@ func (l *consumeLoop) run(ctx context.Context) error {
 // dead-lettered — the offset stays uncommitted and the message is
 // redelivered on restart.
 func (l *consumeLoop) handleWithDeadLetter(ctx context.Context, p RetryPolicy, sleep sleepFunc, msg kafkago.Message) error {
-	err := l.handle(ctx, msg)
+	spanCtx, err := l.attempt(ctx, msg)
 	if err == nil {
 		return nil
 	}
@@ -217,15 +224,26 @@ func (l *consumeLoop) handleWithDeadLetter(ctx context.Context, p RetryPolicy, s
 	var poison *deadLetterError
 	if l.deadLetter != nil && errors.As(err, &poison) {
 		cause := deadLetterCause(err)
-		l.logger.ErrorContext(ctx, l.name+" message can never be applied; dead-lettering it without retry",
+		l.logger.ErrorContext(spanCtx, l.name+" message can never be applied; dead-lettering it without retry",
 			"error", sanitizeErr(cause), "partition", msg.Partition, "offset", msg.Offset)
-		return l.retryUntilOK(ctx, p, sleep, "dead-letter publish", msg, func() error {
-			return l.deadLetter(ctx, msg, cause)
+		return l.retryUntilOK(spanCtx, p, sleep, "dead-letter publish", msg, func() error {
+			return l.deadLetter(spanCtx, msg, cause)
 		})
 	}
-	return l.retryUntilOK(ctx, p, sleep, "handling", msg, func() error {
-		return l.handle(ctx, msg)
+	return l.retryUntilOK(spanCtx, p, sleep, "handling", msg, func() error {
+		_, err := l.attempt(ctx, msg)
+		return err
 	})
+}
+
+// attempt handles msg once inside its own consumer span, so a message that
+// keeps failing exports every attempt instead of one span that never ends. It
+// returns the span's context for the log lines about that attempt.
+func (l *consumeLoop) attempt(ctx context.Context, msg kafkago.Message) (context.Context, error) {
+	spanCtx, span := kafkaspan.Consume(ctx, msg)
+	err := l.handle(spanCtx, msg)
+	kafkaspan.End(span, err)
+	return spanCtx, err
 }
 
 // retryUntilOK runs op until it returns nil, sleeping with capped
