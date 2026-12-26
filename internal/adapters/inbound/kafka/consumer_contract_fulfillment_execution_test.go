@@ -26,7 +26,7 @@ var fulfillmentKeys = map[string]factKey{
 
 // E1: the topic the reader subscribes to is documented by the producer's
 // pinned spec, and its message list documents every type this repo's
-// decoder routes on (the topic carries thirteen; the other ten stay
+// decoder routes on (the topic carries fourteen; the other eleven stay
 // ignored — E4 exercises that skip).
 func TestPinnedAsyncAPICoversSubscriptions_FulfillmentEvents(t *testing.T) {
 	doc := loadPinnedAsyncAPI(t, pinnedFulfillmentSpec)
