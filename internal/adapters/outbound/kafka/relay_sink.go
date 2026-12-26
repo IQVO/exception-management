@@ -7,7 +7,9 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel/trace"
 
+	"github.com/claudioed/exception-management/internal/adapters/kafka/kafkaspan"
 	"github.com/claudioed/exception-management/internal/application/outbox"
 )
 
@@ -79,7 +81,7 @@ func (s *RelaySink) Send(ctx context.Context, msgs ...outbox.Message) error {
 	if err != nil {
 		return err
 	}
-	if err := s.writer.WriteMessages(ctx, out...); err != nil {
+	if err := s.publish(ctx, nil, out); err != nil {
 		return fmt.Errorf("kafka relay sink: write %d message(s): %w", len(out), err)
 	}
 	return nil
@@ -100,6 +102,30 @@ func toKafka(msgs []outbox.Message) ([]kafkago.Message, error) {
 		out[i] = kafkago.Message{Topic: m.Topic, Key: m.Key, Value: m.Value, Headers: headers}
 	}
 	return out, nil
+}
+
+// publish writes out in one call under one producer span per message, each
+// parented on the stored trace context of the fact. A message of a traced
+// fact carries its producer span as traceparent; an untraced one is sent with
+// its headers unchanged.
+func (s *RelaySink) publish(ctx context.Context, stored map[string]string, out []kafkago.Message) error {
+	parent := kafkaspan.WithParent(ctx, stored)
+	spans := make([]trace.Span, len(out))
+	for i := range out {
+		spanCtx, span := kafkaspan.Publish(parent, out[i].Topic)
+		spans[i] = span
+		if len(stored) == 0 {
+			continue
+		}
+		for key, value := range kafkaspan.Carrier(spanCtx) {
+			out[i].Headers = append(out[i].Headers, kafkago.Header{Key: key, Value: []byte(value)})
+		}
+	}
+	err := s.writer.WriteMessages(ctx, out...)
+	for _, span := range spans {
+		kafkaspan.End(span, err)
+	}
+	return err
 }
 
 // Handle implements the relay's Handler for ONE claimed outbox row: encode
@@ -139,7 +165,7 @@ func (s *RelaySink) Handle(ctx context.Context, row outbox.Row) error {
 	if err != nil {
 		return err
 	}
-	if err := s.writer.WriteMessages(ctx, out...); err != nil {
+	if err := s.publish(ctx, row.Fact.Trace, out); err != nil {
 		return fmt.Errorf("kafka relay sink: write row %d (%s): %w", row.ID, row.Fact.Event, err)
 	}
 	return nil
@@ -174,7 +200,7 @@ func (s *RelaySink) deadLetter(ctx context.Context, row outbox.Row, cause error)
 	if err != nil {
 		return err
 	}
-	if err := s.writer.WriteMessages(ctx, out...); err != nil {
+	if err := s.publish(ctx, row.Fact.Trace, out); err != nil {
 		return fmt.Errorf("kafka relay sink: dead-letter row %d: %w", row.ID, err)
 	}
 	return nil

@@ -164,7 +164,7 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 func decodeData[T any](e ce.Event) (T, error) {
 	var v T
 	if err := e.DataAs(&v); err != nil {
-		return v, &deadLetterError{cause: skipf("payload of %s does not decode: %v", e.Type(), err)}
+		return v, &deadLetterError{cause: skipf("payload of %s does not decode: %s", e.Type(), describeDecode[T](e.Data()))}
 	}
 	return v, nil
 }

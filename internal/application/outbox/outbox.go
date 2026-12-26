@@ -57,6 +57,9 @@ type Fact struct {
 	OccurredAt time.Time
 	// Data is the fact's payload, already snake_case wire JSON.
 	Data json.RawMessage
+	// Trace is the W3C trace context of the request or message that raised
+	// the fact (traceparent, tracestate); nil when it was not traced.
+	Trace map[string]string
 }
 
 // Row is one claimed outbox row handed to the send path.

@@ -31,6 +31,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/exception-management/internal/application/errdesc"
+
 	inboundhttp "github.com/claudioed/exception-management/internal/adapters/inbound/http"
 	"github.com/claudioed/exception-management/internal/adapters/outbound/analyticsstore"
 	"github.com/claudioed/exception-management/internal/adapters/outbound/telemetry"
@@ -42,7 +44,7 @@ var errMissingAnalyticsURL = errors.New("ANALYTICS_DATABASE_URL is required: the
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("exceptions-reports exited with error", "error", err)
+		slog.Error("exceptions-reports exited with error", "error", errdesc.Log(err))
 		os.Exit(1)
 	}
 }
@@ -56,6 +58,13 @@ func run() error {
 		return errMissingAnalyticsURL
 	}
 
+	telemetryCfg := loadTelemetryEnv(os.Getenv)
+	flushTelemetry, err := startTelemetry(logger, telemetryCfg)
+	if err != nil {
+		return fmt.Errorf("start telemetry: %w", err)
+	}
+	defer flushTelemetry()
+
 	ctx := context.Background()
 	pool, err := analyticsstore.NewReadOnlyPool(ctx, url)
 	if err != nil {
@@ -65,13 +74,6 @@ func run() error {
 	if err := pool.Ping(ctx); err != nil {
 		return fmt.Errorf("ping analytics database: %w", err)
 	}
-
-	telemetryCfg := loadTelemetryEnv(os.Getenv)
-	flushTelemetry, err := startTelemetry(logger, telemetryCfg)
-	if err != nil {
-		return fmt.Errorf("start telemetry: %w", err)
-	}
-	defer flushTelemetry()
 
 	httpAddr := getenv("HTTP_ADDR", ":8092")
 	srv := &http.Server{

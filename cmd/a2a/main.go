@@ -47,6 +47,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/exception-management/internal/application/errdesc"
+
 	inbounda2a "github.com/claudioed/exception-management/internal/adapters/inbound/a2a"
 	"github.com/claudioed/exception-management/internal/adapters/outbound/postgres"
 	"github.com/claudioed/exception-management/internal/adapters/outbound/system"
@@ -64,7 +66,7 @@ func main() {
 	logger := newLogger(getenv("LOG_LEVEL", "info"))
 	slog.SetDefault(logger) // the OpenTelemetry SDK's own diagnostics follow the process logger
 	if err := run(context.Background(), logger); err != nil {
-		logger.Error("a2a agent exited with error", "error", err)
+		logger.Error("a2a agent exited with error", "error", errdesc.Log(err))
 		os.Exit(1)
 	}
 	logger.Info("a2a agent stopped cleanly")
@@ -101,18 +103,18 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err := checkAgentURL(agentURL); err != nil {
 		return err
 	}
-	deps, closeAdapters, err := buildDeps(ctx, logger, databaseURL)
-	if err != nil {
-		return err
-	}
-	defer closeAdapters()
-
 	telemetryCfg := loadTelemetryEnv(os.Getenv)
 	flushTelemetry, err := startTelemetry(logger, telemetryCfg)
 	if err != nil {
 		return fmt.Errorf("start telemetry: %w", err)
 	}
 	defer flushTelemetry()
+
+	deps, closeAdapters, err := buildDeps(ctx, logger, databaseURL)
+	if err != nil {
+		return err
+	}
+	defer closeAdapters()
 
 	card := inbounda2a.Card(inbounda2a.Config{AgentURL: agentURL, Version: serviceVersion})
 	srv := &http.Server{

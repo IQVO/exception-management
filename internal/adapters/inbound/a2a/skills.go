@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
+	"github.com/claudioed/exception-management/internal/application/errdesc"
 	"github.com/claudioed/exception-management/internal/application/ports"
 	"github.com/claudioed/exception-management/internal/application/views"
 )
@@ -75,17 +76,25 @@ type findExceptionsArgs struct {
 // skill run is exactly one request mapped to one answer.
 func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Event {
 	req, prob := parseSkillRequest(ec)
+
+	// The skill id is client-chosen: only an advertised one names the span.
+	name := "unknown"
+	if req.Skill == skillSLAStatus || req.Skill == skillFindExceptions {
+		name = req.Skill
+	}
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+name)
+	defer span.End()
+	span.SetAttributes(attribute.String("a2a.skill", name))
+
 	if prob != nil {
+		span.SetStatus(codes.Error, prob.Title)
 		return reply(ec, envelope{Skill: "", Problem: prob}, prob.summary())
 	}
 
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+req.Skill)
-	defer span.End()
-	span.SetAttributes(attribute.String("a2a.skill", req.Skill))
-
 	dto, prob := run(ctx, deps, req)
 	if prob != nil {
-		span.SetStatus(codes.Error, prob.Detail)
+		// The detail quotes the arguments; the title is fixed.
+		span.SetStatus(codes.Error, prob.Title)
 		return reply(ec, envelope{Skill: req.Skill, Problem: prob}, prob.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: dto}, dto.Summary())
@@ -286,6 +295,6 @@ func problemFromUseCase(err error) *problem {
 	if errors.Is(err, ports.ErrNotFound) {
 		return newProblem(404, "case-not-found", "Exception case not found", "exception case not found")
 	}
-	slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
+	slog.Error("a2a skill failed", "error", errdesc.Log(err))
 	return newProblem(500, "internal-error", "Internal server error", "an unexpected error occurred")
 }

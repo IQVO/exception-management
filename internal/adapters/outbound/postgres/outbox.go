@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/claudioed/exception-management/internal/adapters/kafka/kafkaspan"
 	"github.com/claudioed/exception-management/internal/domain/exceptioncase"
 	"github.com/claudioed/exception-management/internal/domain/exceptionpolicy"
 	"github.com/claudioed/exception-management/internal/domain/shared"
@@ -54,6 +55,9 @@ type outboxEnvelope struct {
 	AggregateID string    `json:"aggregate_id"`
 	OccurredAt  time.Time `json:"occurred_at"`
 	Data        any       `json:"data"`
+	// Trace rides in the payload (the table has no headers column) and
+	// becomes the Kafka trace headers; absent for an untraced fact.
+	Trace map[string]string `json:"trace,omitempty"`
 }
 
 // PublishCaseEvents implements ports.EventPublisher.
@@ -87,6 +91,7 @@ func (p *OutboxPublisher) PublishPolicyDeclared(ctx context.Context, d exception
 }
 
 func (p *OutboxPublisher) enqueue(ctx context.Context, aggregType, aggregID string, env outboxEnvelope) error {
+	env.Trace = kafkaspan.Carrier(ctx)
 	payload, err := json.Marshal(env)
 	if err != nil {
 		return fmt.Errorf("encode outbox row for %s %s: %w", aggregType, aggregID, err)
