@@ -2,7 +2,7 @@
 // this service (the REST adapter, the reports reader, cmd/mcp and cmd/a2a). It
 // lives in its own package because the MCP binary may not import the REST
 // adapter (a path containing inbound/http) yet must log requests the same way.
-package requestlog
+package httpobs
 
 import (
 	"log/slog"

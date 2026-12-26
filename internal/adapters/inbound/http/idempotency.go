@@ -15,6 +15,8 @@ import (
 
 	"github.com/claudioed/exception-management/internal/application/ports"
 	"github.com/claudioed/exception-management/internal/application/repository"
+
+	"github.com/claudioed/exception-management/internal/application/errdesc"
 )
 
 // IdempotencyKeyHeader is the request header a caller supplies on every POST
@@ -313,7 +315,7 @@ func (m *Idempotency) finishRejected(w http.ResponseWriter, r *http.Request, key
 	if out.code >= http.StatusInternalServerError || !out.replay.stored() {
 		stored, found, err := m.Store.Lookup(r.Context(), key)
 		if err != nil {
-			m.Logger.WarnContext(r.Context(), "idempotency: re-read before an unstored refusal failed", "error", logSafe(err.Error()))
+			m.Logger.WarnContext(r.Context(), "idempotency: re-read before an unstored refusal failed", "error", logSafe(errdesc.Describe(err)))
 		} else if found {
 			replay(w, r, stored, fp)
 			return
@@ -326,7 +328,7 @@ func (m *Idempotency) finishRejected(w http.ResponseWriter, r *http.Request, key
 		err = m.Store.Save(r.Context(), rec)
 	}
 	if err != nil {
-		m.Logger.WarnContext(r.Context(), "idempotency: answer not stored", "error", logSafe(err.Error()))
+		m.Logger.WarnContext(r.Context(), "idempotency: answer not stored", "error", logSafe(errdesc.Describe(err)))
 		flush(w, out)
 		return
 	}

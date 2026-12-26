@@ -56,6 +56,13 @@ func run() error {
 		return errMissingAnalyticsURL
 	}
 
+	telemetryCfg := loadTelemetryEnv(os.Getenv)
+	flushTelemetry, err := startTelemetry(logger, telemetryCfg)
+	if err != nil {
+		return fmt.Errorf("start telemetry: %w", err)
+	}
+	defer flushTelemetry()
+
 	ctx := context.Background()
 	pool, err := analyticsstore.NewReadOnlyPool(ctx, url)
 	if err != nil {
@@ -65,13 +72,6 @@ func run() error {
 	if err := pool.Ping(ctx); err != nil {
 		return fmt.Errorf("ping analytics database: %w", err)
 	}
-
-	telemetryCfg := loadTelemetryEnv(os.Getenv)
-	flushTelemetry, err := startTelemetry(logger, telemetryCfg)
-	if err != nil {
-		return fmt.Errorf("start telemetry: %w", err)
-	}
-	defer flushTelemetry()
 
 	httpAddr := getenv("HTTP_ADDR", ":8092")
 	srv := &http.Server{

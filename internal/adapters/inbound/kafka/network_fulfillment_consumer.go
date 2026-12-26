@@ -46,7 +46,7 @@ func (d acknowledgementDeadlineAtRiskData) escalation(e ce.Event) (*usecases.Sou
 	}
 	deadline, err := time.Parse(time.RFC3339, d.AcknowledgeBy)
 	if err != nil {
-		return nil, &deadLetterError{cause: skipf("%s OVERDUE carries no usable acknowledgeBy: %v", e.Type(), err)}
+		return nil, &deadLetterError{cause: skipf("%s OVERDUE carries no usable acknowledgeBy: not an RFC 3339 instant", e.Type())}
 	}
 	return &usecases.SourceEscalation{Deadline: deadline}, nil
 }

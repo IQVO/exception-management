@@ -131,7 +131,7 @@ func project(ctx context.Context, projection report.Projection, kind report.Kind
 func toReportEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	var d analyticsData
 	if err := evt.DataAs(&d); err != nil {
-		return report.Event{}, fmt.Errorf("decode %s data: %w", kind, err)
+		return report.Event{}, fmt.Errorf("decode %s data: %s", kind, describeDecode[analyticsData](evt.Data()))
 	}
 	e := report.Event{Kind: kind, EventID: evt.ID(), At: evt.Time().UTC(),
 		CaseID: d.CaseID, SourceType: d.SourceType, SourceSubject: d.SourceSubject, SiteID: d.SiteID,
@@ -142,7 +142,7 @@ func toReportEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	if d.SLADueAt != "" {
 		due, err := time.Parse(time.RFC3339, d.SLADueAt)
 		if err != nil {
-			return report.Event{}, fmt.Errorf("%s %s: sla_due_at %q is not an RFC 3339 timestamp", kind, evt.ID(), d.SLADueAt)
+			return report.Event{}, fmt.Errorf("%s %s: sla_due_at is not an RFC 3339 timestamp", kind, evt.ID())
 		}
 		e.SLADueAt = due.UTC()
 	}
@@ -150,7 +150,7 @@ func toReportEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 		e.AutoResolve = &report.AutoResolveRule{OnType: d.AutoResolve.OnType, WithinMinutes: d.AutoResolve.WithinMinutes}
 	}
 	if want := subjectOf(e); want != evt.Subject() {
-		return report.Event{}, fmt.Errorf("%s %s: payload identifies %q but the subject is %q", kind, evt.ID(), want, evt.Subject())
+		return report.Event{}, fmt.Errorf("%s %s: the payload identity and the subject differ", kind, evt.ID())
 	}
 	if err := e.Validate(); err != nil {
 		return report.Event{}, err

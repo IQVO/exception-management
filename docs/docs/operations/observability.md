@@ -8,7 +8,8 @@ sidebar_position: 3
 # Observability
 
 What signals exist, how to read them, and what deliberately does not. The service follows the fleet
-observability standard ([ADR 0014](/docs/adr/0014-adopt-the-fleet-observability-standard)): every
+observability standard ([ADR 0014](/docs/adr/0014-adopt-the-fleet-observability-standard), extended by
+[ADR 0022](/docs/adr/0022-fleet-observability-standard-v2)): every
 binary pushes traces and metrics over OTLP/gRPC to the Collector, and the logs carry the trace ids.
 
 ## Where the signals go
@@ -27,9 +28,9 @@ from `ENVIRONMENT` and `service.version` from `SERVICE_VERSION`.
 ## Logs
 
 Structured JSON (`slog`) on stdout, one line per event, level from `LOG_LEVEL`. A line written with a
-context that carries a span also carries `trace_id` and `span_id`: the request lines and the lines
-the REST handlers write while serving a request. Lines written without one (boot, consumers, relay,
-sweeper, projector) carry neither. The lines that matter to an operator:
+context that carries a span also carries `trace_id` and `span_id`: request lines and consumed-message
+lines. Lines written without one (boot, relay, sweeper) carry neither. A database error appears as its
+SQLSTATE only, and a payload decode failure never quotes the payload. The lines that matter to an operator:
 
 - Request: one `http request` line per request on the REST, reports, MCP and A2A routers with
   `method`, `route` (the matched chi pattern, never the raw path), `status`, `duration_ms`, `bytes` and
@@ -48,8 +49,12 @@ sweeper, projector) carry neither. The lines that matter to an operator:
 `otelchi` starts one server span per request on the REST, reports, MCP and A2A routers, named after the
 route pattern (`/exceptions/{caseId}`, not `/exceptions/case-8a1f`). An incoming `traceparent` is
 honoured. The A2A adapter adds one `a2a.skill <name>` span per skill call
-(`internal/adapters/inbound/a2a/skills.go`), which the A2A binary now exports. The consumers, the relay
-and the projector start no span. The trace does **not** continue across Kafka: see below.
+(`internal/adapters/inbound/a2a/skills.go`), which the A2A binary now exports. Each MCP `tools/call`
+adds one `mcp.tool <name>` span. Consumers (the projector included) start a `kafka.consume <topic>` span
+per handling attempt, the relay and the dead-letter writers a `kafka.publish <topic>` span per message.
+The writer's `traceparent` is stored in the outbox payload, so a trace continues across Kafka. Every
+Postgres pool is traced (otelpgx, no parameter values, no error text) and reports pool statistics.
+`/healthz` and `/readyz` produce no span, request metric or log line.
 
 ## Metrics
 
@@ -94,16 +99,11 @@ metrics at the gateway.
 | `GET /readyz` | `200 {"status":"ready"}` / `503 {"status":"not_ready"}` (draining) / `503` problem+json naming the failing dependencies | the drain gate + Postgres ping + Kafka broker metadata; cached 3 s, one round bounded at 2 s |
 | `GET /metrics` | the presence gauge above | — |
 
-`cmd/mcp` and `cmd/a2a` serve `GET /healthz` (open) beside their handlers; the request-duration
-histogram still measures it, the request log skips it.
+`cmd/mcp` and `cmd/a2a` serve `GET /healthz` (open) beside their handlers.
 
 ## What is deliberately absent
 
 - **No auth logs** — there is no auth middleware to log (fleet decision 2026-09-11).
-- **No trace propagation across Kafka.** The outbox table has no headers column and a change to carry
-  the trace context would need a schema migration, which ADR 0014 declines. A trace ends at the outbox
-  write; correlation across contexts is the CloudEvents `id` chain (source fact id frozen on the case,
-  correlated event id on auto-resolve).
 - **No business counters beyond `exception.cases.opened`.** Case counts by status or queue, escalation
   counts, outbox depth and consumer lag are not evidenced in the code.
 - **No dashboards in-repo.** The metric names above are what a dashboard is built from; the
@@ -124,7 +124,7 @@ Built (ADR 0013), separate from the OLTP service and its database:
   (one row per case, earliest time per milestone) or `exception_policy_facts` (one row per source type
   and policy version). An event the database can never accept is rejected for dead-lettering instead of
   retried forever. It serves only `GET /healthz` and `GET /readyz` on `ADMIN_ADDR` (`:8091`), no
-  `/metrics`, and exports the Go runtime metrics and trace-correlated logs, no request metrics.
+  `/metrics`, and exports consumer and database spans, the Go runtime metrics and trace-correlated logs, no request metrics.
 - `cmd/exceptions-reports` is the read-only reader over a read-only pool: `GET /reports/root-cause-frequency`,
   `/reports/mean-time-to-resolve`, `/reports/sla-breach-rate`, `/reports/freshness` and `/healthz` on `:8092`.
   It never opens the OLTP database or Kafka, and emits the request-duration histogram and server spans

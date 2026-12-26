@@ -7,6 +7,8 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+
+	"github.com/claudioed/exception-management/internal/adapters/kafka/kafkaspan"
 )
 
 // DLQSuffix is appended to the consumed topic for its dead letter topic
@@ -65,10 +67,29 @@ func (w *dlqWriter) WriteDeadLetter(ctx context.Context, sourceTopic string, msg
 		kafkago.Header{Key: dlqHeaderSourceTopic, Value: []byte(sourceTopic)},
 		kafkago.Header{Key: dlqHeaderCause, Value: []byte(cause.Error())},
 	)
-	if err := w.writer.WriteMessages(ctx, out); err != nil {
+	// The producer span replaces the consumed traceparent; with no span the
+	// headers ride along untouched.
+	spanCtx, span := kafkaspan.Publish(ctx, w.topic)
+	for key, value := range kafkaspan.Carrier(spanCtx) {
+		out.Headers = setHeader(out.Headers, key, value)
+	}
+	err := w.writer.WriteMessages(ctx, out)
+	kafkaspan.End(span, err)
+	if err != nil {
 		return fmt.Errorf("write dead letter to %s: %w", w.topic, err)
 	}
 	return nil
+}
+
+// setHeader replaces the header named key, or appends it.
+func setHeader(headers []kafkago.Header, key, value string) []kafkago.Header {
+	for i := range headers {
+		if headers[i].Key == key {
+			headers[i].Value = []byte(value)
+			return headers
+		}
+	}
+	return append(headers, kafkago.Header{Key: key, Value: []byte(value)})
 }
 
 // Close releases the underlying writer.

@@ -71,18 +71,18 @@ func main() {
 // the environment.
 func run(ctx context.Context, logger *slog.Logger) error {
 	databaseURL := os.Getenv("DATABASE_URL")
-	deps, closeAdapters, err := buildDeps(ctx, logger, databaseURL)
-	if err != nil {
-		return err
-	}
-	defer closeAdapters()
-
 	telemetryCfg := loadTelemetryEnv(os.Getenv)
 	flushTelemetry, err := startTelemetry(logger, telemetryCfg)
 	if err != nil {
 		return fmt.Errorf("start telemetry: %w", err)
 	}
 	defer flushTelemetry()
+
+	deps, closeAdapters, err := buildDeps(ctx, logger, databaseURL)
+	if err != nil {
+		return err
+	}
+	defer closeAdapters()
 
 	srv := &http.Server{
 		Addr:              getenv("MCP_ADDR", ":8090"),

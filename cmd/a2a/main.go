@@ -101,18 +101,18 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err := checkAgentURL(agentURL); err != nil {
 		return err
 	}
-	deps, closeAdapters, err := buildDeps(ctx, logger, databaseURL)
-	if err != nil {
-		return err
-	}
-	defer closeAdapters()
-
 	telemetryCfg := loadTelemetryEnv(os.Getenv)
 	flushTelemetry, err := startTelemetry(logger, telemetryCfg)
 	if err != nil {
 		return fmt.Errorf("start telemetry: %w", err)
 	}
 	defer flushTelemetry()
+
+	deps, closeAdapters, err := buildDeps(ctx, logger, databaseURL)
+	if err != nil {
+		return err
+	}
+	defer closeAdapters()
 
 	card := inbounda2a.Card(inbounda2a.Config{AgentURL: agentURL, Version: serviceVersion})
 	srv := &http.Server{
