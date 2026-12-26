@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/claudioed/exception-management/internal/application/errdesc"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	kafkain "github.com/claudioed/exception-management/internal/adapters/inbound/kafka"
@@ -204,7 +206,7 @@ func (rt *inboundRuntime) close(logger *slog.Logger) {
 			select {
 			case err := <-done:
 				if err != nil {
-					logger.Error("consumer close failed", "consumer", c.Name, "error", err)
+					logger.Error("consumer close failed", "consumer", c.Name, "error", errdesc.Log(err))
 				}
 			case <-time.After(inboundCloseTimeout):
 				logger.Warn("consumer close timed out; reader left to GC", "consumer", c.Name, "timeout", inboundCloseTimeout.String())

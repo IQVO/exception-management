@@ -66,6 +66,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/exception-management/internal/application/errdesc"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	inboundhttp "github.com/claudioed/exception-management/internal/adapters/inbound/http"
@@ -91,7 +93,7 @@ func main() {
 	// output are JSON, level-filtered and trace-correlated like every line.
 	slog.SetDefault(logger)
 	if err := run(context.Background(), logger); err != nil {
-		logger.Error("service stopped", "error", err)
+		logger.Error("service stopped", "error", errdesc.Log(err))
 		os.Exit(1)
 	}
 	logger.Info("service stopped cleanly")
@@ -251,7 +253,7 @@ func closeSinkBounded(logger *slog.Logger, sink *outboundkafka.RelaySink) {
 	select {
 	case err := <-done:
 		if err != nil {
-			logger.Error("kafka relay sink close failed", "error", err)
+			logger.Error("kafka relay sink close failed", "error", errdesc.Log(err))
 		}
 	case <-time.After(sinkCloseTimeout):
 		logger.Warn("kafka relay sink close timed out; writer left to GC", "timeout", sinkCloseTimeout.String())

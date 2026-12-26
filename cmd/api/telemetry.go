@@ -6,6 +6,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/claudioed/exception-management/internal/application/errdesc"
+
 	"github.com/claudioed/exception-management/internal/adapters/outbound/telemetry"
 	"github.com/claudioed/exception-management/internal/application/ports"
 )
@@ -53,7 +55,7 @@ func loadTelemetryEnv(lookup func(string) string) telemetryEnv {
 func newCaseMetrics(logger *slog.Logger) ports.CaseMetrics {
 	m, err := telemetry.NewCaseMetrics()
 	if err != nil {
-		logger.Warn("case metrics unavailable; the service will run without the exception.cases.opened counter", "error", err)
+		logger.Warn("case metrics unavailable; the service will run without the exception.cases.opened counter", "error", errdesc.Log(err))
 		return nil
 	}
 	return m
@@ -85,7 +87,7 @@ func startTelemetry(logger *slog.Logger, cfg telemetryEnv) (func(), error) {
 		flushCtx, cancel := context.WithTimeout(context.Background(), telemetryFlushTimeout)
 		defer cancel()
 		if err := shutdown(flushCtx); err != nil {
-			logger.Warn("telemetry flush failed on shutdown", "error", err)
+			logger.Warn("telemetry flush failed on shutdown", "error", errdesc.Log(err))
 		}
 	}, nil
 }
