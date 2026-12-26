@@ -295,6 +295,6 @@ func problemFromUseCase(err error) *problem {
 	if errors.Is(err, ports.ErrNotFound) {
 		return newProblem(404, "case-not-found", "Exception case not found", "exception case not found")
 	}
-	slog.Error("a2a skill failed", "error", logReplacer.Replace(errdesc.Describe(err)))
+	slog.Error("a2a skill failed", "error", errdesc.Log(err))
 	return newProblem(500, "internal-error", "Internal server error", "an unexpected error occurred")
 }

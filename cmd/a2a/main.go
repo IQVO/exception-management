@@ -47,6 +47,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/exception-management/internal/application/errdesc"
+
 	inbounda2a "github.com/claudioed/exception-management/internal/adapters/inbound/a2a"
 	"github.com/claudioed/exception-management/internal/adapters/outbound/postgres"
 	"github.com/claudioed/exception-management/internal/adapters/outbound/system"
@@ -64,7 +66,7 @@ func main() {
 	logger := newLogger(getenv("LOG_LEVEL", "info"))
 	slog.SetDefault(logger) // the OpenTelemetry SDK's own diagnostics follow the process logger
 	if err := run(context.Background(), logger); err != nil {
-		logger.Error("a2a agent exited with error", "error", err)
+		logger.Error("a2a agent exited with error", "error", errdesc.Log(err))
 		os.Exit(1)
 	}
 	logger.Info("a2a agent stopped cleanly")
